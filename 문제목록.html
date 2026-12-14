@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인수분해 대결 – 문제 목록 (교사 검토용)</title>
+<style>
+  body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #555; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; text-align: left; }
+  th { background: #f1ead8; }
+  td.no { text-align: center; width: 40px; }
+  td.eq { font-weight: bold; white-space: nowrap; }
+  tr:nth-child(even) td { background: #fbf8f0; }
+  @media print {
+    body { margin: 10mm; }
+    table { font-size: 12px; }
+    tr { page-break-inside: avoid; }
+    .noprint { display: none; }
+  }
+</style>
+</head>
+<body>
+<h1>인수분해 대결 – 문제 목록</h1>
+<p>problems.js에 들어 있는 문제를 그대로 보여 줍니다. 문제를 고치려면 problems.js를 고친 뒤 이 페이지를 새로고침하세요.
+<span class="noprint">(인쇄: Ctrl + P)</span></p>
+<table>
+  <thead><tr><th>번호</th><th>유형</th><th>식</th><th>해</th><th>풀이</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script src="problems.js"></script>
+<script>
+  function showRoot(s) { return "x = " + s.replace("-", "−"); }
+  var rows = document.getElementById("rows");
+  (window.PROBLEMS || []).forEach(function (p, i) {
+    var tr = document.createElement("tr");
+    [String(i + 1), p.유형, p.식, p.해.map(showRoot).join(", ") + (p.해.length === 1 ? " (중근)" : ""), p.풀이]
+      .forEach(function (text, k) {
+        var td = document.createElement("td");
+        td.textContent = text;
+        if (k === 0) td.className = "no";
+        if (k === 2) td.className = "eq";
+        tr.appendChild(td);
+      });
+    rows.appendChild(tr);
+  });
+</script>
+</body>
+</html>

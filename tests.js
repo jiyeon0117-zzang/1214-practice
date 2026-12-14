@@ -1,0 +1,97 @@
+// 인수분해 대결 – 테스트 (브라우저에서 tests.html을 열면 실행됩니다)
+
+// ---------- 작은 테스트 도구 ----------
+var __tests = [];
+function test(name, fn) { __tests.push([name, fn]); }
+function eq(actual, expected, msg) {
+  var a = JSON.stringify(actual), b = JSON.stringify(expected);
+  if (a !== b) throw new Error((msg ? msg + ": " : "") + "기대 " + b + " / 실제 " + a);
+}
+function ok(cond, msg) { if (!cond) throw new Error(msg || "조건이 거짓"); }
+
+window.addEventListener("load", async function () {
+  var pass = 0, fail = 0, log = document.getElementById("log");
+  function add(cls, text) { var d = document.createElement("div"); d.className = cls; d.textContent = text; log.appendChild(d); }
+  for (var i = 0; i < __tests.length; i++) {
+    try { await __tests[i][1](); pass++; add("pass", "✔ " + __tests[i][0]); }
+    catch (e) { fail++; add("fail", "✘ " + __tests[i][0] + " — " + (e && e.message)); }
+  }
+  document.getElementById("summary").textContent = "통과 " + pass + " / 실패 " + fail;
+});
+
+// ---------- 문제 검증 도구 (테스트 전용) ----------
+// "2x² + x − 3", "x(x − 1)", "(x + 1)²" 같은 식을 x 값으로 계산
+function evalSide(expr, x) {
+  var s = expr.replace(/−/g, "-").replace(/\s+/g, "");
+  s = s.replace(/(\d)(?=[x(])/g, "$1*").replace(/([x)])(?=[(x\d])/g, "$1*");
+  s = s.replace(/(\([^()]*\)|x|\d+)²/g, "Math.pow($1,2)");
+  return Function("x", "return " + s + ";")(x);
+}
+function gcdT(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = b; b = a % b; a = t; } return a; }
+
+// 문제 하나의 오류 목록 (빈 배열이면 통과)
+function checkProblem(p) {
+  var errs = [];
+  try {
+    var sides = p.식.split("=");
+    if (sides.length !== 2) return ["식에 등호가 하나가 아님"];
+    var f = function (x) { return evalSide(sides[0], x) - evalSide(sides[1], x); };
+    var c = f(0), f1 = f(1), fm = f(-1);
+    var a = (f1 + fm) / 2 - c, b = (f1 - fm) / 2;
+    if (Math.abs(f(2) - (4 * a + 2 * b + c)) > 1e-9 || Math.abs(f(3) - (9 * a + 3 * b + c)) > 1e-9) errs.push("이차식이 아님");
+    if (!(Math.abs(a) >= 1 && Math.abs(a) <= 6) || a !== Math.round(a)) errs.push("이차항 계수 범위 밖: " + a);
+    var roots = [];
+    p.해.forEach(function (s) {
+      var m = /^(-?\d+)(?:\/(\d+))?$/.exec(s);
+      if (!m) { errs.push("해 형식 오류: " + s); return; }
+      var n = +m[1], d = m[2] ? +m[2] : 1;
+      if (m[2]) {
+        if (d < 2 || d > 6) errs.push("분모 범위 밖: " + s);
+        if (gcdT(n, d) !== 1) errs.push("기약분수 아님: " + s);
+      } else if (Math.abs(n) > 12) errs.push("정수 해 범위 밖: " + s);
+      roots.push(n / d);
+      if (Math.abs(f(n / d)) > 1e-9) errs.push("해가 식을 만족하지 않음: " + s);
+    });
+    var disc = b * b - 4 * a * c;
+    if (Math.abs(disc) < 1e-9) { if (p.해.length !== 1) errs.push("중근인데 해가 1개가 아님"); }
+    else if (disc > 0) { if (p.해.length !== 2 || Math.abs(roots[0] - roots[1]) < 1e-9) errs.push("서로 다른 두 해가 아님"); }
+    else errs.push("실근이 없음");
+    var parts = p.풀이.split("→"), last = parts[parts.length - 1].split("=");
+    if (last.length !== 2 || Math.abs(evalSide(last[1], 0)) > 1e-9) errs.push("풀이 마지막 식의 우변이 0이 아님");
+    else {
+      var g = function (x) { return evalSide(last[0], x); };
+      var k = f(0.37) / g(0.37);
+      if (!isFinite(k) || Math.abs(k) < 1e-9) errs.push("풀이가 식과 맞지 않음");
+      else [0, 1, -1, 2, 3, 0.5].forEach(function (x) {
+        if (Math.abs(f(x) - k * g(x)) > 1e-9) errs.push("풀이를 전개하면 식과 다름(x=" + x + ")");
+      });
+    }
+    if (["공통인수", "합차", "완전제곱식", "합곱", "계수", "정리"].indexOf(p.유형) < 0) errs.push("유형 이름 오류: " + p.유형);
+  } catch (e) { errs.push("계산 오류: " + e.message); }
+  return errs;
+}
+
+// ---------- Task 1: 문제 은행 ----------
+test("문제 은행: 36문제, 유형마다 6개", function () {
+  eq(PROBLEMS.length, 36);
+  ["공통인수", "합차", "완전제곱식", "합곱", "계수", "정리"].forEach(function (t) {
+    eq(PROBLEMS.filter(function (p) { return p.유형 === t; }).length, 6, t);
+  });
+});
+test("문제 은행: 모든 문제가 수학적으로 맞음", function () {
+  PROBLEMS.forEach(function (p, i) { eq(checkProblem(p), [], i + "번 " + p.식); });
+});
+test("문제 은행: 같은 식이 두 번 없음", function () {
+  var seen = {};
+  PROBLEMS.forEach(function (p) { ok(!seen[p.식], "중복: " + p.식); seen[p.식] = true; });
+});
+test("checkProblem은 맞는 문제를 통과시킴", function () {
+  eq(checkProblem({ 유형: "정리", 식: "(x + 1)² = 3x + 7", 해: ["3", "-2"], 풀이: "x² − x − 6 = 0 → (x − 3)(x + 2) = 0" }), []);
+  eq(checkProblem({ 유형: "계수", 식: "2x² + x − 3 = 0", 해: ["1", "-3/2"], 풀이: "(x − 1)(2x + 3) = 0" }), []);
+});
+test("checkProblem은 틀린 문제를 잡아냄", function () {
+  ok(checkProblem({ 유형: "합곱", 식: "x² − x − 6 = 0", 해: ["3", "2"], 풀이: "(x − 3)(x + 2) = 0" }).length > 0, "틀린 해");
+  ok(checkProblem({ 유형: "합곱", 식: "x² − x − 6 = 0", 해: ["3", "-2"], 풀이: "(x − 3)(x − 2) = 0" }).length > 0, "틀린 풀이");
+  ok(checkProblem({ 유형: "완전제곱식", 식: "x² − 6x + 9 = 0", 해: ["3", "3"], 풀이: "(x − 3)² = 0" }).length > 0, "중근을 두 번");
+  ok(checkProblem({ 유형: "합차", 식: "4x² − 36 = 0", 해: ["3", "-6/2"], 풀이: "4(x + 3)(x − 3) = 0" }).length > 0, "기약분수 아님");
+});
