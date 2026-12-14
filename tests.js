@@ -201,3 +201,94 @@ test("recordResult: 현재 문제에만 한 번 기록", function () {
 test("화면 코드는 테스트 페이지에서 시작하지 않음", function () {
   ok(!document.getElementById("app"), "tests.html에는 #app이 없어야 함");
 });
+
+// ---------- Task 5: 친구 대결 방 관리 (가짜 서버) ----------
+// FakeNet: 두 기기가 함께 쓰는 메모리 데이터베이스 흉내 (Net 인터페이스와 같은 모양)
+function FakeNet() {
+  var store = {}, watchers = [], disc = [], t = 5000000;
+  function clone(v) { return v === undefined ? null : JSON.parse(JSON.stringify(v)); }
+  function parts(p) { return p.split("/").filter(Boolean); }
+  function getP(p) { var cur = store; parts(p).forEach(function (k) { cur = cur == null ? null : cur[k]; }); return cur === undefined ? null : cur; }
+  function setP(p, v) {
+    var ks = parts(p), cur = store;
+    for (var i = 0; i < ks.length - 1; i++) { if (cur[ks[i]] == null || typeof cur[ks[i]] !== "object") cur[ks[i]] = {}; cur = cur[ks[i]]; }
+    if (v === null || v === undefined) delete cur[ks[ks.length - 1]]; else cur[ks[ks.length - 1]] = clone(v);
+  }
+  function notify() { watchers.slice().forEach(function (w) { w.cb(clone(getP(w.path))); }); }
+  var net = {
+    get: function (p) { return Promise.resolve(clone(getP(p))); },
+    set: function (p, v) { setP(p, v); notify(); return Promise.resolve(); },
+    update: function (p, obj) { Object.keys(obj).forEach(function (k) { setP(p + "/" + k, obj[k]); }); notify(); return Promise.resolve(); },
+    remove: function (p) { setP(p, null); notify(); return Promise.resolve(); },
+    watch: function (p, cb) { var w = { path: p, cb: cb }; watchers.push(w); cb(clone(getP(p))); return function () { watchers.splice(watchers.indexOf(w), 1); }; },
+    claim: function (p, v) { if (getP(p) != null) return Promise.resolve(false); setP(p, v); notify(); return Promise.resolve(true); },
+    now: function () { return t; },
+    onDisconnectSet: function (p, v) { disc.push([p, v]); },
+    // 테스트 도우미
+    advance: function (ms) { t += ms; },
+    disconnect: function (role) { disc.forEach(function (d) { if (d[0].indexOf("/players/" + role + "/") >= 0) setP(d[0], d[1]); }); notify(); }
+  };
+  return net;
+}
+
+test("방 만들기 → 들어가기 → 꽉 참 / 없는 방", async function () {
+  var net = FakeNet(); Online.use(net);
+  var code = await Online.createRoom("🐯"); ok(/^\d{4}$/.test(code), "4자리: " + code);
+  eq(await Online.joinRoom(code, "🐻"), "ok");
+  eq(await Online.joinRoom(code, "🦊"), "full");
+  eq(await Online.joinRoom(code === "1234" ? "4321" : "1234", "🦊"), "notFound");
+  var room = await net.get("rooms/" + code);
+  eq(room.order.length, 36); ok(room.startAt >= net.now() + 3000, "startAt은 3초 뒤");
+  eq(room.players.p1.animal, "🐯"); eq(room.players.p2.animal, "🐻");
+});
+test("claim race: 둘이 동시에 맞혀도 한 명만", async function () {
+  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
+  var a = Online.claim(code, 0, "p1"), b = Online.claim(code, 0, "p2");
+  eq([await a, await b], [true, false]);
+  eq(Online.resultsArray(await net.get("rooms/" + code))[0].by, "p1");
+});
+test("claim after result: 결과가 난 문제에 시간 초과·늦은 정답 무시", async function () {
+  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
+  eq(await Online.claim(code, 0, "p2"), true);
+  eq(await Online.timeout(code, 0), false);
+  eq(await Online.claim(code, 0, "p1"), false);
+  eq(Online.resultsArray(await net.get("rooms/" + code)).length, 1);
+});
+test("resultsArray: 순서대로, 중간이 비면 거기까지", function () {
+  eq(Online.resultsArray(null), []);
+  eq(Online.resultsArray({ results: { 0: { by: "p1", at: 1 }, 1: { by: "p2", at: 2 }, 3: { by: "p1", at: 3 } } }).map(function (r) { return r.by; }), ["p1", "p2"]);
+  eq(Online.resultsArray({ results: [{ by: "p1", at: 1 }] }).length, 1);
+});
+test("한 판 더: 둘 다 눌러야 새 판", async function () {
+  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
+  await Online.claim(code, 0, "p1");
+  await Online.rematch(code, "p1");
+  var room = await net.get("rooms/" + code); eq(room.round, 1); eq(Online.resultsArray(room).length, 1);
+  net.advance(10000);
+  await Online.rematch(code, "p2");
+  room = await net.get("rooms/" + code);
+  eq(room.round, 2); eq(Online.resultsArray(room), []); eq(room.rematch || null, null);
+  ok(room.startAt >= net.now() + 3000, "새 판 시작은 3초 뒤"); eq(room.order.length, 36);
+});
+test("연결 끊김 표시", async function () {
+  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
+  net.disconnect("p2");
+  var room = await net.get("rooms/" + code); eq(room.players.p2.online, false); eq(room.players.p1.online, true);
+});
+test("나가기: 방장이 나가면 방 삭제, 손님이 나가면 오프라인 표시", async function () {
+  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
+  await Online.leave(code, "p2"); eq((await net.get("rooms/" + code)).players.p2.online, false);
+  await Online.leave(code, "p1"); eq(await net.get("rooms/" + code), null);
+});
+test("오래된 방 번호는 다시 쓸 수 있음", async function () {
+  var net = FakeNet(); Online.use(net, function () { return 0; });   // 방 번호가 항상 1000
+  await net.set("rooms/1000", { createdAt: net.now() - 3 * 60 * 60 * 1000, round: 1 });
+  eq(await Online.createRoom("🐯"), "1000");
+  eq((await net.get("rooms/1000")).players.p1.animal, "🐯");
+});
+test("방 번호가 겹치면 다른 번호", async function () {
+  var seq = [0, 0, 0.5], i = 0; var net = FakeNet();
+  Online.use(net, function () { return i < seq.length ? seq[i++] : 0.3; });
+  await net.set("rooms/1000", { createdAt: net.now(), round: 1 });
+  var code = await Online.createRoom("🐯"); ok(code !== "1000", "다른 번호: " + code);
+});
