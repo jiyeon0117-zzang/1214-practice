@@ -225,13 +225,20 @@ var Pad = {
     byId("clearPad").onclick = function () { Pad.clear(); };
     window.addEventListener("resize", function () { Pad.size(); });
   },
+  // 고해상도 화면(태블릿)에서도 글씨가 또렷하도록 기기 픽셀 비율만큼 크게 그림
   size: function () {
-    var r = this.pad.getBoundingClientRect();
-    if (r.width && (this.pad.width !== Math.round(r.width) || this.pad.height !== Math.round(r.height))) {
-      this.pad.width = Math.round(r.width); this.pad.height = Math.round(r.height);
+    var r = this.pad.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (r.width && (this.pad.width !== w || this.pad.height !== h)) {
+      this.pad.width = w; this.pad.height = h;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
   },
-  clear: function () { this.ctx.clearRect(0, 0, this.pad.width, this.pad.height); }
+  clear: function () {
+    this.ctx.save(); this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, this.pad.width, this.pad.height);
+    this.ctx.restore();
+  }
 };
 
 // ------------------------------------------------------------
@@ -270,12 +277,12 @@ App.pickOpponentAnimal = function () {
 // ------------------------------------------------------------
 var Duel = {
   ctrl: null, results: [], shown: 0, state: null, curQ: -1, tickT: null,
-  stunUntil: 0, claiming: false, ended: false, timeoutAsked: {},
+  stunUntil: 0, claiming: false, ended: false, timeoutAsked: {}, tried: {},
 
   begin: function (ctrl) {
     this.stop();
     this.ctrl = ctrl; this.results = []; this.shown = 0; this.state = QQ.newState();
-    this.curQ = -1; this.stunUntil = 0; this.claiming = false; this.ended = false; this.timeoutAsked = {};
+    this.curQ = -1; this.stunUntil = 0; this.claiming = false; this.ended = false; this.timeoutAsked = {}; this.tried = {};
     var me = ctrl.myRole, opp = this.opp();
     byId("body0").textContent = ctrl.animals[me];
     byId("body1").textContent = ctrl.animals[opp];
@@ -360,6 +367,7 @@ var Duel = {
     }
     // 정답 → 먼저 맞혔는지 판정 요청
     var self = this;
+    this.tried[q] = true;   // 이 문제에 정답을 냈음 (늦었으면 '조금 더 빨랐어요' 안내)
     this.claiming = true; byId("submit").disabled = true;
     this.setMsg("정답! 판정 중…", "#2e7d32");
     Promise.resolve(this.ctrl.claim(q)).then(function (won) {
@@ -410,7 +418,7 @@ var Duel = {
     var who = mine ? "내가" : (App.mode === "cpu" ? "컴퓨터가" : "상대가");
     this.feed(who + " 먼저 맞혔다!" + (res.kick ? " 3연속 발차기!" : ""));
     if (mine) this.setMsg("정답! 먼저 맞혔어요!" + (res.kick ? " 발차기!!" : ""), "#2e7d32");
-    else if (!this.claiming) this.setMsg((App.mode === "cpu" ? "컴퓨터가" : "상대가") + " 먼저 맞혔어요.<br>" + this.answerHtml(q), "#c62828");
+    else if (!this.claiming) this.setMsg((this.tried[q] ? QQ.MSG.slower : (App.mode === "cpu" ? "컴퓨터가" : "상대가") + " 먼저 맞혔어요.") + "<br>" + this.answerHtml(q), "#c62828");
   },
 
   draw: function () {
@@ -502,6 +510,11 @@ App.init = function () {
   });
   byId("btn-again").onclick = function () { if (App.mode === "cpu") App.startCpuMatch(); else if (App.onRematch) App.onRematch(); };
   byId("btn-home").onclick = function () { App.home(); };
+  byId("btn-quit").onclick = function () {
+    var msg = App.mode === "cpu" ? "대결을 그만둘까요?\n지금까지의 대결은 기록되지 않아요."
+                                 : "대결을 그만둘까요?\n상대에게도 대결이 끝나요.";
+    if (window.confirm(msg)) App.home();
+  };
   Screens.show("start");
 };
 

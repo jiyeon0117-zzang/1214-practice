@@ -26,6 +26,8 @@ button { font-family: inherit; }
 .animal-grid button:hover { border-color: #1565c0; background: #e3f2fd; }
 
 /* ---------- 대결: 위쪽 체력 ---------- */
+.quit-btn { display: block; margin: 0; padding: 5px 12px; font-size: 13px; font-family: inherit; color: #fff; background: #24304a; border: 0; border-bottom: 1px solid #3a4866; width: 100%; text-align: left; cursor: pointer; }
+.quit-btn:hover { background: #2f3d5e; }
 .top { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; gap: 10px; padding: 10px 16px; background: #24304a; color: #fff; }
 .name { font-weight: bold; font-size: 16px; margin-bottom: 3px; }
 .right .name, .right .streak { text-align: right; }

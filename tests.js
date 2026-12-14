@@ -203,33 +203,61 @@ test("화면 코드는 테스트 페이지에서 시작하지 않음", function 
 });
 
 // ---------- Task 5: 친구 대결 방 관리 (가짜 서버) ----------
-// FakeNet: 두 기기가 함께 쓰는 메모리 데이터베이스 흉내 (Net 인터페이스와 같은 모양)
-function FakeNet() {
-  var store = {}, watchers = [], disc = [], t = 5000000;
+// FakeNet: 여러 기기가 함께 쓰는 메모리 데이터베이스 흉내 (Net 인터페이스와 같은 모양)
+//  · FakeNet()            새 서버 + 기기 하나
+//  · net.peer()           같은 서버에 붙은 다른 기기
+//  · { lag: true }        다른 기기가 쓴 값이 조금 늦게 도착 (실제 Firebase처럼)
+function FakeNet(shared, opts) {
+  var db = shared ? shared._db : { store: {}, t: 5000000, clients: [] };
+  var lag = !!(opts && opts.lag);
+  var me = { view: null, watchers: [], disc: [], conn: [] };
+  db.clients.push(me);
   function clone(v) { return v === undefined ? null : JSON.parse(JSON.stringify(v)); }
   function parts(p) { return p.split("/").filter(Boolean); }
-  function getP(p) { var cur = store; parts(p).forEach(function (k) { cur = cur == null ? null : cur[k]; }); return cur === undefined ? null : cur; }
-  function setP(p, v) {
-    var ks = parts(p), cur = store;
+  function getIn(root, p) { var cur = root; parts(p).forEach(function (k) { cur = cur == null ? null : cur[k]; }); return cur === undefined ? null : cur; }
+  function setIn(root, p, v) {
+    var ks = parts(p), cur = root;
     for (var i = 0; i < ks.length - 1; i++) { if (cur[ks[i]] == null || typeof cur[ks[i]] !== "object") cur[ks[i]] = {}; cur = cur[ks[i]]; }
     if (v === null || v === undefined) delete cur[ks[ks.length - 1]]; else cur[ks[ks.length - 1]] = clone(v);
   }
-  function notify() { watchers.slice().forEach(function (w) { w.cb(clone(getP(w.path))); }); }
+  function fire(c) { c.watchers.slice().forEach(function (w) { w.cb(clone(getIn(c.view, w.path))); }); }
+  function deliver(c) { c.view = clone(db.store); fire(c); }
+  me.view = clone(db.store);
+  // 서버에 쓰기: 내 화면에는 바로, 다른 기기에는 (lag이면) 조금 뒤에
+  function write(pairs, from) {
+    pairs.forEach(function (pv) { setIn(db.store, pv[0], pv[1]); });
+    db.clients.forEach(function (c) {
+      if (c === from && lag) { pairs.forEach(function (pv) { setIn(c.view, pv[0], pv[1]); }); fire(c); }
+      else if (c !== from && c.lag) setTimeout(function () { deliver(c); }, 5);
+      else deliver(c);
+    });
+  }
+  me.lag = lag;
   var net = {
-    get: function (p) { return Promise.resolve(clone(getP(p))); },
-    set: function (p, v) { setP(p, v); notify(); return Promise.resolve(); },
-    update: function (p, obj) { Object.keys(obj).forEach(function (k) { setP(p + "/" + k, obj[k]); }); notify(); return Promise.resolve(); },
-    remove: function (p) { setP(p, null); notify(); return Promise.resolve(); },
-    watch: function (p, cb) { var w = { path: p, cb: cb }; watchers.push(w); cb(clone(getP(p))); return function () { watchers.splice(watchers.indexOf(w), 1); }; },
-    claim: function (p, v) { if (getP(p) != null) return Promise.resolve(false); setP(p, v); notify(); return Promise.resolve(true); },
-    now: function () { return t; },
-    onDisconnectSet: function (p, v) { disc.push([p, v]); },
+    _db: db,
+    // 지켜보는(watch) 곳이면 기기에 있는 값, 아니면 서버 값 (Firebase once()와 같음)
+    get: function (p) {
+      var cached = lag && me.watchers.some(function (w) { return p === w.path || p.indexOf(w.path + "/") === 0; });
+      return Promise.resolve(clone(getIn(cached ? me.view : db.store, p)));
+    },
+    set: function (p, v) { write([[p, v]], me); return Promise.resolve(); },
+    update: function (p, obj) { write(Object.keys(obj).map(function (k) { return [p + "/" + k, obj[k]]; }), me); return Promise.resolve(); },
+    remove: function (p) { write([[p, null]], me); return Promise.resolve(); },
+    watch: function (p, cb) { var w = { path: p, cb: cb }; me.watchers.push(w); cb(clone(getIn(me.view, p))); return function () { var i = me.watchers.indexOf(w); if (i >= 0) me.watchers.splice(i, 1); }; },
+    claim: function (p, v) { if (getIn(db.store, p) != null) return Promise.resolve(false); write([[p, v]], me); return Promise.resolve(true); },
+    now: function () { return db.t; },
+    onDisconnectSet: function (p, v) { me.disc.push([p, v]); },
+    cancelDisconnect: function (p) { me.disc = me.disc.filter(function (d) { return d[0] !== p && d[0].indexOf(p + "/") !== 0; }); },
+    onConnected: function (cb) { me.conn.push(cb); cb(true); return function () { var i = me.conn.indexOf(cb); if (i >= 0) me.conn.splice(i, 1); }; },
     // 테스트 도우미
-    advance: function (ms) { t += ms; },
-    disconnect: function (role) { disc.forEach(function (d) { if (d[0].indexOf("/players/" + role + "/") >= 0) setP(d[0], d[1]); }); notify(); }
+    peer: function (o) { return FakeNet(net, o); },
+    advance: function (ms) { db.t += ms; },
+    disconnect: function () { var d = me.disc; me.disc = []; if (d.length) write(d, null); me.conn.slice().forEach(function (cb) { cb(false); }); },
+    reconnect: function () { me.conn.slice().forEach(function (cb) { cb(true); }); }
   };
   return net;
 }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 test("방 만들기 → 들어가기 → 꽉 참 / 없는 방", async function () {
   var net = FakeNet(); Online.use(net);
@@ -262,18 +290,97 @@ test("resultsArray: 순서대로, 중간이 비면 거기까지", function () {
 test("한 판 더: 둘 다 눌러야 새 판", async function () {
   var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
   await Online.claim(code, 0, "p1");
-  await Online.rematch(code, "p1");
+  var r1 = Online.rematch(code, "p1");   // 상대가 누를 때까지 기다림
+  await sleep(10);
   var room = await net.get("rooms/" + code); eq(room.round, 1); eq(Online.resultsArray(room).length, 1);
   net.advance(10000);
-  await Online.rematch(code, "p2");
+  await Online.rematch(code, "p2"); await r1;
   room = await net.get("rooms/" + code);
   eq(room.round, 2); eq(Online.resultsArray(room), []); eq(room.rematch || null, null);
   ok(room.startAt >= net.now() + 3000, "새 판 시작은 3초 뒤"); eq(room.order.length, 36);
 });
 test("연결 끊김 표시", async function () {
-  var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");
-  net.disconnect("p2");
-  var room = await net.get("rooms/" + code); eq(room.players.p2.online, false); eq(room.players.p1.online, true);
+  var a = FakeNet(), b = a.peer();
+  Online.use(a); var code = await Online.createRoom("🐯");
+  Online.use(b); await Online.joinRoom(code, "🐻");
+  b.disconnect();
+  var room = await a.get("rooms/" + code); eq(room.players.p2.online, false); eq(room.players.p1.online, true);
+});
+
+// ---------- 코드 리뷰 반영 ----------
+test("리뷰1: Firebase 판정 기록은 서버가 확정한 뒤에만 화면에 반영 (applyLocally=false)", async function () {
+  var saved = window.firebase, seen = null;
+  function ref(p) { return { on: function () {}, transaction: function (fn, done, local) { seen = { p: p, local: local }; return Promise.resolve({ committed: true }); } }; }
+  window.firebase = { apps: [1], database: function () { return { ref: ref }; } };
+  try {
+    var n = FirebaseNet({});
+    eq(await n.claim("rooms/1234/results/0", { by: "p1" }), true);
+    eq(seen.local, false);
+  } finally { window.firebase = saved; }
+});
+test("리뷰2: 잠깐 끊겼다 다시 연결되면 다시 online, 또 끊기면 다시 offline", async function () {
+  var a = FakeNet(), b = a.peer();
+  Online.use(a); var code = await Online.createRoom("🐯");
+  Online.use(b); await Online.joinRoom(code, "🐻");
+  b.disconnect(); eq((await a.get("rooms/" + code)).players.p2.online, false);
+  b.reconnect();  eq((await a.get("rooms/" + code)).players.p2.online, true);
+  b.disconnect(); eq((await a.get("rooms/" + code)).players.p2.online, false);
+  Online.use(b); await Online.leave(code, "p2");
+});
+test("리뷰3·12: 두 기기가 [한 판 더]를 동시에 눌러도 (서버 지연이 있어도) 새 판이 한 번만 시작", async function () {
+  var a = FakeNet(null, { lag: true }), b = a.peer({ lag: true });
+  Online.use(a); var code = await Online.createRoom("🐯");
+  Online.use(b); await Online.joinRoom(code, "🐻");
+  var ua = a.watch("rooms/" + code, function () {}), ub = b.watch("rooms/" + code, function () {});   // 화면처럼 방을 지켜봄
+  await sleep(20);
+  Online.use(a); var ra = Online.rematch(code, "p1");
+  Online.use(b); var rb = Online.rematch(code, "p2");
+  var done = await Promise.race([Promise.all([ra, rb]), sleep(300).then(function () { return "멈춤"; })]);
+  ok(done !== "멈춤", "둘 다 기다리기만 하면 안 됨");
+  eq(done.filter(Boolean).length, 1, "초기화는 한 번만");
+  await sleep(20);
+  var room = await a.get("rooms/" + code); eq(room.round, 2); eq(room.rematch || null, null);
+  ua(); ub();
+});
+test("리뷰5: 기다리던 방장이 끊기면 방이 지워짐", async function () {
+  var a = FakeNet(); Online.use(a); var code = await Online.createRoom("🐯");
+  a.disconnect();
+  eq(await a.get("rooms/" + code), null);
+});
+test("리뷰5: 방장이 없는 방(오프라인·껍데기)에는 들어갈 수 없음", async function () {
+  var a = FakeNet(); Online.use(a);
+  await a.set("rooms/1111", { createdAt: a.now(), round: 1, order: [0], players: { p1: { animal: "🐯", online: false } } });
+  await a.set("rooms/2222", { players: { p1: { online: false } } });
+  eq(await Online.joinRoom("1111", "🐻"), "notFound");
+  eq(await Online.joinRoom("2222", "🐻"), "notFound");
+});
+test("리뷰5: 방장이 나간 뒤 끊겨도 빈 방 껍데기가 다시 생기지 않음", async function () {
+  var a = FakeNet(), b = a.peer();
+  Online.use(a); var code = await Online.createRoom("🐯");
+  Online.use(b); await Online.joinRoom(code, "🐻");
+  Online.use(a); Online.presence(code, "p1", false);   // 대결 시작
+  await Online.leave(code, "p1");
+  a.disconnect();
+  eq(await a.get("rooms/" + code), null);
+});
+test("리뷰5: 연결이 끊겨 끝나면 역할과 상관없이 방을 지움", async function () {
+  var a = FakeNet(), b = a.peer();
+  Online.use(a); var code = await Online.createRoom("🐯");
+  Online.use(b); await Online.joinRoom(code, "🐻");
+  await Online.close(code);
+  eq(await a.get("rooms/" + code), null);
+});
+test("리뷰4: Firebase 파일은 화면이 뜬 뒤 차례로(async) 불러옴", async function () {
+  var added = [];
+  var fakeDoc = { head: { appendChild: function (s) { added.push(s); setTimeout(function () { s.onload(); }, 1); } },
+                  createElement: function () { return {}; } };
+  var p = OnlineUI.loadScripts(["a.js", "b.js"], fakeDoc);
+  eq(added.length, 1, "두 번째는 첫 번째가 끝난 뒤");
+  eq(await p, true);
+  eq(added.map(function (s) { return s.src; }), ["a.js", "b.js"]);
+  ok(added[0].async, "async");
+  var bad = { head: { appendChild: function (s) { setTimeout(function () { s.onerror(); }, 1); } }, createElement: function () { return {}; } };
+  eq(await OnlineUI.loadScripts(["x.js"], bad), false);
 });
 test("나가기: 방장이 나가면 방 삭제, 손님이 나가면 오프라인 표시", async function () {
   var net = FakeNet(); Online.use(net); var code = await Online.createRoom("🐯"); await Online.joinRoom(code, "🐻");

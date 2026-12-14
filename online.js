@@ -1,7 +1,7 @@
 // ============================================================
 //  인수분해 대결 – 친구 대결 (Firebase)
 //  · Online: 방 만들기·들어가기·판정·한 판 더·나가기 (Net 인터페이스만 사용)
-//  · Net 인터페이스: get, set, update, remove, watch, claim, now, onDisconnectSet
+//  · Net 인터페이스: get, set, update, remove, watch, claim, now, onDisconnectSet, cancelDisconnect, onConnected
 //    실제로는 FirebaseNet, 테스트에서는 FakeNet(tests.js)을 씁니다.
 // ============================================================
 
@@ -27,7 +27,7 @@ var Online = {
         players: { p1: { animal: animal, online: true } }
       };
       if (await net.claim(p, room)) {
-        net.onDisconnectSet(p + "/players/p1/online", false);
+        this.presence(code, "p1", true);   // 기다리는 동안 끊기면 방을 지움
         return code;
       }
     }
@@ -38,9 +38,10 @@ var Online = {
   joinRoom: async function (code, animal) {
     var net = this.net, p = this.path(code);
     var room = await net.get(p);
-    if (!room || !room.players || !room.players.p1) return "notFound";
+    var host = room && room.players && room.players.p1;
+    if (!host || host.online !== true || !host.animal) return "notFound";   // 방장이 없는 방
     if (!(await net.claim(p + "/players/p2", { animal: animal, online: true }))) return "full";
-    net.onDisconnectSet(p + "/players/p2/online", false);
+    this.presence(code, "p2", false);
     await net.set(p + "/startAt", net.now() + this.START_DELAY_MS);
     return "ok";
   },
@@ -55,27 +56,66 @@ var Online = {
     return this.net.claim(this.path(code) + "/results/" + q, { by: "timeout", at: this.net.now() });
   },
 
-  // 한 판 더: 내 표시를 남기고, 둘 다 눌렀으면 (한 번만) 새 판으로 초기화
-  rematch: async function (code, role) {
-    var net = this.net, p = this.path(code);
-    await net.set(p + "/rematch/" + role, true);
-    var room = await net.get(p);
-    if (!room || !room.rematch || !room.rematch.p1 || !room.rematch.p2) return false;
-    if (!(await net.claim(p + "/resetFor/" + room.round, true))) return false;
-    await net.update(p, {
-      order: QQ.makeOrder(PROBLEMS.length, this.rng),
-      results: null,
-      rematch: null,
-      startAt: net.now() + this.START_DELAY_MS,
-      round: room.round + 1
+  // 접속 표시: 연결될 때마다(다시 연결될 때도) online=true와 '끊기면 할 일'을 새로 등록
+  //  waiting=true(방장이 친구를 기다리는 중)이면 끊길 때 방을 지움
+  presence: function (code, role, waiting) {
+    var net = this.net, p = this.path(code), me = p + "/players/" + role + "/online";
+    this.stopPresence();
+    net.cancelDisconnect(p);
+    this._stopPresence = net.onConnected(function (ok) {
+      if (!ok) return;
+      if (waiting) { net.onDisconnectSet(p, null); return; }
+      net.onDisconnectSet(me, false);
+      Promise.resolve(net.set(me, true)).catch(function () {});
     });
-    return true;
   },
+  stopPresence: function () { if (this._stopPresence) this._stopPresence(); this._stopPresence = null; },
 
-  leave: function (code, role) {
-    var p = this.path(code);
-    if (role === "p1") return this.net.remove(p);
-    return this.net.set(p + "/players/p2/online", false);
+  // 한 판 더: 내 표시를 남기고, 방을 지켜보다가 둘 다 누른 것이 보이면 (한 번만) 새 판으로 초기화
+  //  → 새 판을 내가 시작했으면 true, 상대가 시작했거나 그만두면 false
+  rematch: async function (code, role) {
+    var net = this.net, p = this.path(code), self = this, rng = this.rng;
+    this.stopRematch();
+    var before = await net.get(p), round = before && before.round;
+    await net.set(p + "/rematch/" + role, true);
+    return new Promise(function (resolve) {
+      var stop = null, finished = false, busy = false;
+      function finish(v) { if (finished) return; finished = true; if (stop) stop(); if (self._stopRematch === cancel) self._stopRematch = null; resolve(v); }
+      function cancel() { finish(false); }
+      self._stopRematch = cancel;
+      stop = net.watch(p, function (room) {
+        if (finished || busy) return;
+        if (!room || room.round !== round) { finish(false); return; }   // 방이 없어졌거나 이미 새 판
+        if (!room.rematch || !room.rematch.p1 || !room.rematch.p2) return;
+        busy = true;
+        Promise.resolve(net.claim(p + "/resetFor/" + round, true)).then(function (won) {
+          if (!won) { finish(false); return; }
+          return Promise.resolve(net.update(p, {
+            order: QQ.makeOrder(PROBLEMS.length, rng),
+            results: null,
+            rematch: null,
+            startAt: net.now() + self.START_DELAY_MS,
+            round: round + 1
+          })).then(function () { finish(true); });
+        }).catch(function () { finish(false); });
+      });
+      if (finished) stop();
+    });
+  },
+  stopRematch: function () { if (this._stopRematch) this._stopRematch(); this._stopRematch = null; },
+
+  // 나가기: 방장이면 방을 지우고, 손님이면 (방이 남아 있을 때만) 오프라인 표시
+  leave: async function (code, role) {
+    var net = this.net, p = this.path(code);
+    this.stopPresence(); this.stopRematch(); net.cancelDisconnect(p);
+    if (role === "p1") return net.remove(p);
+    if (await net.get(p)) return net.set(p + "/players/p2/online", false);
+  },
+  // 대결을 끝내며 방을 지움 (그만두기·연결 끊김: 역할과 상관없이)
+  close: function (code) {
+    var net = this.net, p = this.path(code);
+    this.stopPresence(); this.stopRematch(); net.cancelDisconnect(p);
+    return net.remove(p);
   },
 
   // results(객체 또는 배열)를 0,1,2… 순서 배열로. 중간이 비면 거기서 멈춤
@@ -109,13 +149,18 @@ function FirebaseNet(config) {
       return function () { ref.off("value", h); };
     },
     // 비어 있을 때만 쓰기: 트랜잭션은 서버 값 기준으로 다시 돌기 때문에 둘 중 한 명만 성공
+    //  applyLocally=false: 서버가 확정하기 전의 '잠정 값'을 화면(watch)에 보내지 않음
     claim: function (p, v) {
-      return db.ref(p).transaction(function (cur) { return cur === null ? v : undefined; })
+      return db.ref(p).transaction(function (cur) { return cur === null ? v : undefined; }, undefined, false)
         .then(function (r) { return r.committed; });
     },
     now: function () { return Date.now() + offset; },
-    onDisconnectSet: function (p, v) { db.ref(p).onDisconnect().set(v); },
-    onConnected: function (cb) { listeners.push(cb); cb(connected); }
+    onDisconnectSet: function (p, v) { db.ref(p).onDisconnect().set(v); },   // v=null이면 지움
+    cancelDisconnect: function (p) { db.ref(p).onDisconnect().cancel(); },
+    onConnected: function (cb) {
+      listeners.push(cb); cb(connected);
+      return function () { var i = listeners.indexOf(cb); if (i >= 0) listeners.splice(i, 1); };
+    }
   };
 }
 
@@ -132,28 +177,60 @@ var OnlineUI = {
     return "";
   },
 
+  SDK: ["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
+        "https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"],
+
   init: function () {
-    var btn = byId("btn-online"), why = this.available(), self = this;
+    var btn = byId("btn-online"), self = this;
     btn.textContent = "👥 친구와 대결";
-    btn.disabled = !!why;
-    byId("online-note").textContent = why;
     btn.onclick = function () { App.mode = "online"; Screens.show("animal"); };
     App.onAnimalPicked = function () { self.menu(); };
     App.onRematch = function () { self.rematch(); };
     App.onHome = function () { self.leave(); };
+    if (!window.FIREBASE_CONFIG) { this.setReady(this.available()); return; }
+    // Firebase 파일은 화면이 뜬 뒤에 불러옴 → 학교망이 막혀도 컴퓨터 대결은 바로 됨
+    this.setReady("친구 대결 준비 중…");
+    this.loadScripts(this.SDK).then(function () { self.setReady(self.available()); });
+  },
+
+  setReady: function (why) { byId("btn-online").disabled = !!why; byId("online-note").textContent = why; },
+
+  // 스크립트를 차례로(async) 불러오기 → 모두 되면 true, 하나라도 실패하면 false
+  loadScripts: function (urls, doc) {
+    doc = doc || document;
+    return new Promise(function (resolve) {
+      (function next(i) {
+        if (i >= urls.length) { resolve(true); return; }
+        var s = doc.createElement("script");
+        s.src = urls[i]; s.async = true;
+        s.onload = function () { next(i + 1); };
+        s.onerror = function () { resolve(false); };
+        doc.head.appendChild(s);
+      })(0);
+    });
   },
 
   ensureNet: function () {
     if (!Online.net) {
       Online.use(FirebaseNet(window.FIREBASE_CONFIG));
-      Online.net.onConnected(function (ok) { byId("net-warn").hidden = ok || App.mode !== "online"; });
+      var seen = false;   // 처음 연결 전의 '끊김'은 경고하지 않음
+      Online.net.onConnected(function (ok) {
+        if (ok) seen = true;
+        byId("net-warn").hidden = ok || !seen || App.mode !== "online";
+      });
     }
+  },
+
+  dropKeys: function () {
+    if (this.keyHandler) document.removeEventListener("keydown", this.keyHandler);
+    this.keyHandler = null;
   },
 
   box: function (html) { byId("room-box").innerHTML = html; Screens.show("room"); },
 
   menu: function () {
     var self = this;
+    this.dropKeys();
     this.box('<h2>친구와 대결</h2><div class="r-faces">' + App.animal + '</div>' +
       '<button class="big-btn" id="btn-make">🏠 방 만들기</button>' +
       '<button class="big-btn" id="btn-join">🚪 방 들어가기</button>' +
@@ -193,6 +270,7 @@ var OnlineUI = {
   joinForm: function () {
     var self = this, code = "";
     var keys = "";
+    this.dropKeys();
     ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "들어가기"].forEach(function (k) { keys += "<button>" + k + "</button>"; });
     this.box('<h2>방 번호 4자리</h2><input class="code-input" id="code-in" readonly inputmode="none">' +
       '<div class="code-keys" id="code-keys">' + keys + '</div>' +
@@ -240,7 +318,15 @@ var OnlineUI = {
 
   onRoom: function (room) {
     if (!this.code) return;
-    if (!room) { if (this.started || this.role === "p2") this.endDisconnected("상대가 방을 나갔어요."); return; }
+    if (!room) {
+      if (this.started || this.role === "p2") { this.endDisconnected("상대가 방을 나갔어요."); return; }
+      // 방장이 기다리는 중에 인터넷이 끊겨 방이 지워진 경우
+      this.cleanup();
+      this.box('<h2>방이 없어졌어요</h2><p>인터넷 연결이 끊겨 방이 닫혔어요. 다시 만들어 주세요.</p>' +
+        '<button class="big-btn" id="btn-room-home">처음으로</button>');
+      byId("btn-room-home").onclick = function () { App.home(); };
+      return;
+    }
     var ready = room.players && room.players.p1 && room.players.p2 && room.startAt;
     if (ready && (!this.started || room.round !== this.round)) { this.startRound(room); return; }
     if (this.started && Screens.is("duel")) Duel.update(Online.resultsArray(room));
@@ -257,6 +343,7 @@ var OnlineUI = {
 
   startRound: function (room) {
     clearTimeout(this.waitT);
+    var first = !this.started;
     this.started = true; this.round = room.round;
     var self = this, code = this.code, role = this.role;
     App.ctrl = {
@@ -271,6 +358,8 @@ var OnlineUI = {
     };
     Duel.begin(App.ctrl);
     Duel.update(Online.resultsArray(room));
+    // 대결이 시작되면 방장도 끊겼을 때 방을 지우지 않고 offline 표시
+    if (role === "p1" && first) Online.presence(code, "p1", false);
   },
 
   rematch: function () {
@@ -285,7 +374,7 @@ var OnlineUI = {
     Duel.stop();
     var code = this.code, role = this.role;
     this.cleanup();
-    if (code) Online.leave(code, role).catch(function () {});
+    if (code) Online.close(code).catch(function () {});
     byId("btn-again").disabled = true;
     if (Screens.is("result")) { byId("r-note").textContent = text; return; }   // 이미 나온 승패는 그대로 둠
     byId("r-title").textContent = "🔌 " + text;
@@ -299,15 +388,16 @@ var OnlineUI = {
   cleanup: function () {
     if (this.unwatch) this.unwatch();
     clearInterval(this.checkT); clearTimeout(this.waitT);
-    if (this.keyHandler) document.removeEventListener("keydown", this.keyHandler);
-    this.unwatch = null; this.checkT = null; this.waitT = null; this.keyHandler = null;
+    this.dropKeys();
+    this.unwatch = null; this.checkT = null; this.waitT = null;
     this.code = null; this.role = null; this.started = false; this.offSince = null;
   },
 
+  // 처음으로·그만두기: 대결이 시작됐으면 방을 지워서 상대에게 바로 알림
   leave: function () {
-    var code = this.code, role = this.role;
+    var code = this.code, role = this.role, started = this.started;
     this.cleanup();
-    if (code && Online.net) Online.leave(code, role).catch(function () {});
+    if (code && Online.net) (started ? Online.close(code) : Online.leave(code, role)).catch(function () {});
     byId("net-warn").hidden = true;
   }
 };

@@ -35,15 +35,40 @@
       "$code": {
         ".read": true,
         ".write": true,
-        ".validate": "$code.matches(/^[0-9]{4}$/)"
+        ".validate": "$code.matches(/^[0-9]{4}$/) && newData.hasChildren(['createdAt', 'round', 'order', 'players'])",
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "round":     { ".validate": "newData.isNumber() && newData.val() < 1000" },
+        "startAt":   { ".validate": "newData.isNumber()" },
+        "order":     { "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isNumber()" } },
+        "players": {
+          "$role": {
+            ".validate": "$role === 'p1' || $role === 'p2'",
+            "animal": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "online": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "results": {
+          "$q": {
+            ".validate": "$q.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['by', 'at'])",
+            "by": { ".validate": "newData.val() === 'p1' || newData.val() === 'p2' || newData.val() === 'timeout'" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "rematch":  { "$role": { ".validate": "($role === 'p1' || $role === 'p2') && newData.isBoolean()" } },
+        "resetFor": { "$r": { ".validate": "newData.isBoolean()" } },
+        "$other": { ".validate": false }
       }
     }
   }
 }
 ```
 
-- 뜻: 게임의 방(`rooms/4자리번호`)만 읽고 쓸 수 있고, 그 밖의 곳은 아무도 읽거나 쓸 수 없습니다.
+- 뜻: 게임의 방(`rooms/4자리번호`)만 읽고 쓸 수 있고, 그 밖의 곳은 아무도 읽거나 쓸 수 없습니다. 방에는 게임에 필요한 칸(문제 순서, 누가 먼저 맞혔는지 등)만, 정해진 모양으로만 쓸 수 있어서 큰 데이터를 써 넣어 무료 용량을 채우는 장난을 막습니다.
 - 방에는 동물 이모지, 문제 순서, 누가 먼저 맞혔는지만 저장됩니다. 학생 이름 같은 개인정보는 저장하지 않습니다.
+- **한계:** 로그인 없이 쓰는 게임이라, 개발자 도구를 다룰 줄 아는 학생은 방 번호만 알면 그 방의 기록(누가 먼저 맞혔는지 등)을 바꾸거나 방을 지울 수 있습니다. 성적에 반영하지 않는 연습용 게임으로 써 주세요.
+- 규칙을 붙여 넣은 뒤 **[게시]**를 누르고, 친구 대결을 한 번 해 보아 방이 잘 만들어지는지 확인해 주세요(규칙에 오타가 있으면 "방을 만들지 못했어요"가 나옵니다).
 
 ## 4. 웹 앱 추가하고 설정값 복사하기
 
