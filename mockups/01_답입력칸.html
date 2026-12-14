@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[목업] 답 입력칸 비교</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #f3ecdc; color: #2b2418; }
+  header { background: #3b2f20; color: #f3ecdc; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 14px; opacity: .85; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  .problem { background: #fffaf0; border: 2px solid #8a6d3b; border-radius: 12px; padding: 14px 18px; font-size: 20px; margin-bottom: 16px; }
+  .problem b { font-size: 24px; white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: #fffaf0; border: 2px solid #c9b38a; border-radius: 12px; padding: 16px; }
+  .card.rec { border-color: #2e7d32; box-shadow: 0 0 0 3px #c8e6c9; }
+  .card h2 { margin: 0 0 6px; font-size: 18px; }
+  .tag { display: inline-block; font-size: 12px; background: #2e7d32; color: #fff; border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+  .desc { font-size: 14px; line-height: 1.6; margin: 0 0 12px; }
+  .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 24px; padding: 12px; background: #f7f0e0; border-radius: 10px; min-height: 110px; }
+  .slot { display: inline-flex; align-items: center; gap: 6px; }
+  input.box { width: 56px; height: 48px; font-size: 22px; text-align: center; border: 2px solid #8a6d3b; border-radius: 8px; background: #fff; }
+  input.box:focus { outline: none; border-color: #1565c0; box-shadow: 0 0 0 3px #bbdefb; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; }
+  .frac .bar { width: 64px; height: 3px; background: #2b2418; margin: 3px 0; }
+  .frac input.box { height: 40px; font-size: 20px; }
+  .toggle { display: inline-flex; flex-direction: column; gap: 3px; margin-left: 2px; }
+  .toggle button { font-size: 12px; padding: 3px 6px; border: 1px solid #8a6d3b; background: #fff; border-radius: 5px; cursor: pointer; }
+  .toggle button.on { background: #8a6d3b; color: #fff; }
+  .opts { margin-top: 10px; font-size: 15px; }
+  .keypad { margin-top: 18px; background: #fffaf0; border: 2px solid #c9b38a; border-radius: 12px; padding: 14px; }
+  .keypad h2 { margin: 0 0 8px; font-size: 16px; }
+  .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; max-width: 620px; }
+  .keys button { height: 52px; font-size: 22px; border: 2px solid #8a6d3b; background: #fff; border-radius: 10px; cursor: pointer; }
+  .keys button:active { background: #f0e2c0; }
+  .keys .wide { grid-column: span 2; font-size: 17px; }
+  .keys .submit { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+  .msg { margin-top: 10px; font-size: 16px; min-height: 24px; font-weight: bold; }
+  .note { font-size: 13px; color: #6b5a3e; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>[목업] 답 입력칸 – A안 / B안 비교</h1>
+  <p>실제 게임 화면이 아니라, 입력칸 모양만 비교해 보는 미리보기입니다. 칸을 누르고 아래 숫자판으로 직접 입력해 보세요.</p>
+</header>
+<main>
+  <div class="problem">스팟 5 · 다음 이차방정식을 푸시오. &nbsp; <b>2x² + x − 3 = 0</b></div>
+
+  <div class="cols">
+    <!-- A안 -->
+    <section class="card">
+      <h2>A안 · 정답 모양대로 칸을 미리 뚫어 둠</h2>
+      <p class="desc">정답이 x = 1, x = −3/2 이므로 처음부터 <b>정수 칸 1개 + 분수 칸 1개</b>로 보여 줍니다.<br>
+      👍 학생이 헷갈리지 않음 &nbsp; 👎 칸 모양이 힌트가 됨 (분수가 나오는지, 중근인지 미리 알게 됨)</p>
+      <div class="answer">
+        x = <input class="box" data-k inputmode="none">
+        또는&nbsp; x =
+        <span class="frac">
+          <input class="box" data-k inputmode="none" placeholder="분자">
+          <span class="bar"></span>
+          <input class="box" data-k inputmode="none" placeholder="분모">
+        </span>
+      </div>
+    </section>
+
+    <!-- B안 -->
+    <section class="card rec">
+      <h2>B안 · 학생이 칸 모양을 고름 <span class="tag">추천</span></h2>
+      <p class="desc">두 칸 모두 처음엔 정수 칸. 학생이 <b>[분수]</b>를 누르면 분자/분모 칸으로 바뀝니다. 중근이면 체크해서 칸을 하나로 줄입니다.<br>
+      👍 칸 모양이 힌트가 되지 않음 &nbsp; 👎 버튼 한 번 더 눌러야 함</p>
+      <div class="answer" id="answerB">
+        x = <span class="slot" id="slot1"></span>
+        <span id="orPart">또는&nbsp; x = <span class="slot" id="slot2"></span></span>
+      </div>
+      <div class="opts"><label><input type="checkbox" id="double"> 해가 하나뿐이에요 (중근)</label></div>
+      <div class="msg" id="msgB"></div>
+      <p class="note">※ B안만 채점이 됩니다(목업용). 정답: 1, −3/2 — 순서는 상관없음.</p>
+    </section>
+  </div>
+
+  <section class="keypad">
+    <h2>화면 숫자판 (태블릿 키보드 대신 사용 · 컴퓨터 키보드도 됨)</h2>
+    <div class="keys">
+      <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button>
+      <button data-act="minus">−</button><button data-act="back">⌫</button>
+      <button>6</button><button>7</button><button>8</button><button>9</button><button>0</button>
+      <button class="wide" data-act="next">다음 칸 ▶</button>
+      <button class="wide submit" data-act="submit" style="grid-column: 6 / span 2;">제출</button>
+    </div>
+    <p class="note">태블릿 기본 숫자 키보드에는 '−' 키가 없는 경우가 많아서, 화면 숫자판을 따로 두는 것을 제안드립니다.</p>
+  </section>
+</main>
+
+<script>
+  // B안 칸 만들기
+  function makeSlot(el, mode) {
+    el.innerHTML = "";
+    if (mode === "int") {
+      el.innerHTML = '<input class="box" data-k inputmode="none">';
+    } else {
+      el.innerHTML = '<span class="frac"><input class="box" data-k inputmode="none" placeholder="분자"><span class="bar"></span><input class="box" data-k inputmode="none" placeholder="분모"></span>';
+    }
+    var t = document.createElement("span");
+    t.className = "toggle";
+    t.innerHTML = '<button class="' + (mode === "int" ? "on" : "") + '">정수</button><button class="' + (mode === "frac" ? "on" : "") + '">분수</button>';
+    t.children[0].onclick = function () { makeSlot(el, "int"); };
+    t.children[1].onclick = function () { makeSlot(el, "frac"); };
+    el.appendChild(t);
+    el.dataset.mode = mode;
+  }
+  var slot1 = document.getElementById("slot1"), slot2 = document.getElementById("slot2");
+  makeSlot(slot1, "int"); makeSlot(slot2, "int");
+  document.getElementById("double").onchange = function () {
+    document.getElementById("orPart").style.display = this.checked ? "none" : "";
+  };
+
+  // 숫자판
+  var current = null;
+  document.addEventListener("focusin", function (e) { if (e.target.hasAttribute("data-k")) current = e.target; });
+  function boxes() { return Array.prototype.filter.call(document.querySelectorAll("input[data-k]"), function (b) { return b.offsetParent !== null; }); }
+  document.querySelectorAll(".keys button").forEach(function (btn) {
+    btn.addEventListener("mousedown", function (e) { e.preventDefault(); }); // 포커스 유지
+    btn.onclick = function () {
+      var act = btn.dataset.act;
+      if (act === "submit") { checkB(); return; }
+      if (!current) { var all = boxes(); current = all[0]; current.focus(); if (act) return; }
+      if (act === "back") current.value = current.value.slice(0, -1);
+      else if (act === "minus") current.value = current.value.charAt(0) === "-" ? current.value.slice(1) : "-" + current.value;
+      else if (act === "next") { var all = boxes(), i = all.indexOf(current); current = all[(i + 1) % all.length]; current.focus(); }
+      else if (current.value.replace("-", "").length < 3) current.value += btn.textContent;
+    };
+  });
+
+  // B안 채점 (목업)
+  function readSlot(el) {
+    var ins = el.querySelectorAll("input");
+    if (el.dataset.mode === "int") return ins[0].value === "" ? null : { n: +ins[0].value, d: 1 };
+    if (ins[0].value === "" || ins[1].value === "" || +ins[1].value === 0) return null;
+    return { n: +ins[0].value, d: +ins[1].value };
+  }
+  function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = b; b = a % b; a = t; } return a; }
+  function checkB() {
+    var msg = document.getElementById("msgB");
+    var single = document.getElementById("double").checked;
+    var vals = single ? [readSlot(slot1)] : [readSlot(slot1), readSlot(slot2)];
+    if (vals.some(function (v) { return v === null; })) { msg.style.color = "#b26a00"; msg.textContent = "빈 칸이 있어요."; return; }
+    var notReduced = vals.some(function (v) { return v.d !== 1 && (gcd(v.n, v.d) !== 1 || v.d < 0); });
+    if (notReduced) { msg.style.color = "#b26a00"; msg.textContent = "기약분수로 입력해 주세요. (기회는 줄지 않아요)"; return; }
+    var got = vals.map(function (v) { return v.n / v.d; }).sort(function (a, b) { return a - b; });
+    var ans = [-1.5, 1];
+    var ok = !single && got.length === 2 && Math.abs(got[0] - ans[0]) < 1e-9 && Math.abs(got[1] - ans[1]) < 1e-9;
+    msg.style.color = ok ? "#2e7d32" : "#c62828";
+    msg.textContent = ok ? "정답! 경험치 +10" : "아쉬워요. 남은 기회 2번";
+  }
+</script>
+</body>
+</html>

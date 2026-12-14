@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[목업] 지도 – 자유 이동</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #2b2418; color: #f3ecdc; }
+  header { padding: 10px 16px; background: #1d170f; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 3px 0 0; font-size: 13px; opacity: .8; }
+  .hud { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 10px 16px; background: #3b2f20; font-size: 15px; }
+  .exp { display: inline-block; width: 120px; height: 12px; background: #1d170f; border-radius: 6px; vertical-align: middle; overflow: hidden; }
+  .exp i { display: block; height: 100%; width: 0; background: #ffca28; transition: width .3s; }
+  .weapons span { display: inline-block; width: 30px; height: 30px; line-height: 28px; text-align: center; border: 2px dashed #8a6d3b; border-radius: 6px; margin-right: 3px; }
+  .weapons span.got { border-style: solid; border-color: #ffca28; background: #5a4630; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; padding: 14px; }
+  #map { display: grid; grid-template-columns: repeat(16, 40px); grid-template-rows: repeat(10, 40px); border: 4px solid #8a6d3b; border-radius: 8px; background: #000; }
+  @media (max-width: 760px) { #map { grid-template-columns: repeat(16, 22px); grid-template-rows: repeat(10, 22px); } #map div { font-size: 14px !important; } }
+  #map div { display: flex; align-items: center; justify-content: center; font-size: 24px; transition: background .2s; }
+  .grass { background: #7cb342; } .path { background: #d7c08a; } .tree { background: #33691e; } .water { background: #4fc3f7; } .wall { background: #6d6d6d; }
+  .fog { background: #111 !important; color: transparent; }
+  .side { width: 220px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 60px); gap: 6px; }
+  .pad button { font-size: 26px; border: 2px solid #8a6d3b; background: #fffaf0; border-radius: 12px; cursor: pointer; }
+  .pad button:active { background: #f0e2c0; }
+  .log { margin-top: 12px; background: #3b2f20; border-radius: 8px; padding: 10px; font-size: 14px; min-height: 80px; line-height: 1.5; }
+  .note { font-size: 12px; opacity: .75; margin-top: 10px; line-height: 1.5; }
+  .popup { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; }
+  .popup .box { background: #fffaf0; color: #2b2418; border: 3px solid #8a6d3b; border-radius: 14px; padding: 20px 24px; width: 320px; text-align: center; }
+  .popup h2 { margin: 0 0 8px; }
+  .popup button { margin: 6px; padding: 8px 14px; font-size: 15px; border-radius: 8px; border: 2px solid #8a6d3b; background: #fff; cursor: pointer; }
+  .popup button.main { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+</style>
+</head>
+<body>
+<header>
+  <h1>[목업] 지도 – 자유 이동 + 숨은 스팟</h1>
+  <p>방향키 또는 오른쪽 화살표 버튼으로 움직여 보세요. 기사 주변 2칸까지만 보이고, 한 번 본 곳은 계속 보입니다. (문제 화면은 목업이라 생략)</p>
+</header>
+<div class="hud">
+  <span>🤺 <b id="lv">Lv.1 견습 기사</b></span>
+  <span>EXP <span class="exp"><i id="expbar"></i></span></span>
+  <span>스팟 <b id="cnt">0</b> / 12</span>
+  <span class="weapons">무기 <span id="w0"></span><span id="w1"></span><span id="w2"></span><span id="w3"></span></span>
+</div>
+<div class="wrap">
+  <div id="map"></div>
+  <div class="side">
+    <div class="pad">
+      <span></span><button data-d="up">▲</button><span></span>
+      <button data-d="left">◀</button><span></span><button data-d="right">▶</button>
+      <span></span><button data-d="down">▼</button><span></span>
+    </div>
+    <div class="log" id="log">숲 어딘가에 문제 스팟 12개가 숨어 있어요. 모두 찾으면 성(🏰)의 문이 열려요.</div>
+    <p class="note">🌲 나무·🌊 물·🧱 성벽은 지나갈 수 없어요.<br>❓ 안 푼 스팟 · ✅ 푼 스팟 · 🔒 잠긴 스팟</p>
+  </div>
+</div>
+<div class="popup" id="popup">
+  <div class="box">
+    <h2 id="ptitle">스팟 발견!</h2>
+    <p id="ptext"></p>
+    <div id="pbtns"></div>
+  </div>
+</div>
+
+<script>
+  // 지도: T 나무, W 물, # 성벽, . 풀, = 길, 0~9 a b 스팟, B 보스, S 시작
+  var rows = [
+    "TTTTTTTTTTTTTTTT",
+    "TS==.0..TT..1.WT",
+    "T.T.=.T.=.==..WT",
+    "T2..=...=TT.3.WT",
+    "TTT.==.4=...T..T",
+    "T..5.TT.=.6.T.7T",
+    "T.WW.....=..==.T",
+    "T8WW.T9..=TT.#=#",
+    "T....T..a=.b.#BT",
+    "TTTTTTTTTTTTTTTT"
+  ];
+  var W = 16, H = 10, px = 1, py = 1, seen = {}, spots = {}, solvedCnt = 0, doneCnt = 0, exp = 0;
+  var weaponIcons = ["🛡️", "⚔️", "🔍", "🏹"];
+  var mapEl = document.getElementById("map");
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var c = rows[y][x];
+    if ("0123456789ab".indexOf(c) >= 0) spots[x + "," + y] = { no: "0123456789ab".indexOf(c) + 1, state: "new" };
+    var d = document.createElement("div"); d.id = "c" + x + "_" + y; mapEl.appendChild(d);
+  }
+  function tile(x, y) { return rows[y][x]; }
+  function blocked(x, y) { var c = tile(x, y); return c === "T" || c === "W" || c === "#"; }
+  function draw() {
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      if (Math.abs(x - px) <= 2 && Math.abs(y - py) <= 2) seen[x + "," + y] = true;
+      var el = document.getElementById("c" + x + "_" + y), c = tile(x, y), k = x + "," + y;
+      var cls = c === "T" ? "tree" : c === "W" ? "water" : c === "#" ? "wall" : c === "=" ? "path" : "grass";
+      var txt = c === "T" ? "🌲" : c === "W" ? "🌊" : c === "#" ? "🧱" : c === "B" ? "🏰" : "";
+      if (spots[k]) txt = spots[k].state === "new" ? "❓" : spots[k].state === "solved" ? "✅" : "🔒";
+      if (x === px && y === py) txt = "🤺";
+      el.className = cls + (seen[k] ? "" : " fog");
+      el.textContent = txt;
+    }
+    document.getElementById("cnt").textContent = doneCnt;
+    document.getElementById("expbar").style.width = Math.min(100, exp) + "%";
+    var lv = 1 + Math.floor(exp / 25);
+    document.getElementById("lv").textContent = "Lv." + lv + " " + ["견습 기사", "초급 기사", "정식 기사", "숙련 기사", "인수분해 기사"][Math.min(lv - 1, 4)];
+    for (var i = 0; i < 4; i++) {
+      var w = document.getElementById("w" + i), got = i < Math.floor(solvedCnt / 3);
+      w.textContent = got ? weaponIcons[i] : ""; w.className = got ? "got" : "";
+    }
+  }
+  var popupOpen = false;
+  function log(t) { document.getElementById("log").textContent = t; }
+  function showPopup(title, text, btns) {
+    document.getElementById("ptitle").textContent = title;
+    document.getElementById("ptext").textContent = text;
+    var b = document.getElementById("pbtns"); b.innerHTML = "";
+    btns.forEach(function (bt) {
+      var e = document.createElement("button"); e.textContent = bt[0]; if (bt[2]) e.className = "main";
+      e.onclick = function () { closePopup(); bt[1](); }; b.appendChild(e);
+    });
+    document.getElementById("popup").style.display = "flex"; popupOpen = true;
+  }
+  function closePopup() { document.getElementById("popup").style.display = "none"; popupOpen = false; }
+  function move(dx, dy) {
+    if (popupOpen) return;
+    var nx = px + dx, ny = py + dy;
+    if (tile(nx, ny) === "B") {
+      if (doneCnt < 12) { log("🏰 성문이 닫혀 있어요. 스팟을 모두 찾아야 열려요. (" + doneCnt + "/12)"); return; }
+      showPopup("보스 등장!", "인수분해 마왕과의 결투를 시작할까요?", [["도전!", function () { log("(목업) 여기서 보스전 화면으로 넘어갑니다."); }, true]]);
+      return;
+    }
+    if (blocked(nx, ny)) return;
+    px = nx; py = ny;
+    var s = spots[px + "," + py];
+    if (s && s.state === "new") {
+      showPopup("스팟 " + s.no + " 발견!", "이차방정식 문제가 기다리고 있어요. (목업: 결과를 골라 보세요)", [
+        ["맞혔다고 치기", function () { s.state = "solved"; solvedCnt++; doneCnt++; exp += 10; var got = solvedCnt % 3 === 0 && solvedCnt / 3 <= 4; log(got ? "정답! 경험치 +10 · 무기 " + weaponIcons[solvedCnt / 3 - 1] + " 획득!" : "정답! 경험치 +10"); draw(); }, true],
+        ["3번 틀렸다고 치기", function () { s.state = "locked"; doneCnt++; log("스팟 " + s.no + "이(가) 잠겼어요. 해설을 확인했어요."); draw(); }]
+      ]);
+    } else if (s && s.state !== "new") {
+      log("이미 " + (s.state === "solved" ? "푼" : "잠긴") + " 스팟이에요.");
+    }
+    draw();
+  }
+  document.addEventListener("keydown", function (e) {
+    var m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (m) { e.preventDefault(); move(m[0], m[1]); }
+  });
+  document.querySelectorAll(".pad button").forEach(function (b) {
+    b.onclick = function () { var m = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[b.dataset.d]; move(m[0], m[1]); };
+  });
+  draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[목업] 대결 화면 – 컴퓨터와 대결</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #1b2233; color: #2b2418; }
+  header { padding: 8px 16px; background: #10151f; color: #ddd; font-size: 13px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header b { font-size: 16px; color: #fff; }
+  header select, header button { font-size: 14px; padding: 3px 8px; }
+  /* 상단 체력바 */
+  .top { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; gap: 10px; padding: 10px 16px; background: #24304a; color: #fff; }
+  .hp { height: 22px; background: #400; border: 2px solid #fff; border-radius: 4px; overflow: hidden; }
+  .hp i { display: block; height: 100%; background: linear-gradient(#7CFC9A, #1faa59); transition: width .35s; }
+  .right .hp { transform: scaleX(-1); }
+  .name { font-weight: bold; font-size: 16px; margin-bottom: 3px; }
+  .right .name, .right .streak { text-align: right; }
+  .streak { font-size: 13px; margin-top: 3px; }
+  .streak span { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #ffca28; margin: 0 2px; vertical-align: middle; }
+  .streak span.on { background: #ffca28; }
+  .timer { font-size: 40px; font-weight: bold; text-align: center; color: #fff; text-shadow: 0 0 8px #4fc3f7; }
+  .timer.low { color: #ff7043; }
+  /* 경기장 */
+  .arena { position: relative; height: 170px; background: linear-gradient(#87b8e8 0%, #cfe6f7 55%, #d9c48f 56%, #c4a96b 100%); overflow: hidden; }
+  .fighter { position: absolute; bottom: 14px; font-size: 92px; transition: transform .15s, left .15s, right .15s; }
+  #f0 { left: 24%; } #f1 { right: 24%; }
+  #f1 .body { display: inline-block; transform: scaleX(-1); filter: hue-rotate(160deg); }
+  .fighter.hurt { animation: hurt .35s; }
+  @keyframes hurt { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-10px) rotate(-6deg); } 75% { transform: translateX(10px) rotate(6deg); } }
+  .fighter.dash0 { left: 38% !important; } .fighter.dash1 { right: 38% !important; }
+  .pow { position: absolute; top: 20px; left: 50%; transform: translateX(-50%) scale(0); font-size: 40px; font-weight: 900; color: #fff; -webkit-text-stroke: 2px #c62828; transition: transform .15s; pointer-events: none; white-space: nowrap; }
+  .pow.show { transform: translateX(-50%) scale(1); }
+  .feed { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); background: #0008; color: #fff; font-size: 13px; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+  /* 아래: 문제 + 연습장 */
+  .main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+  .card { position: relative; background: #fffaf0; border: 2px solid #c9b38a; border-radius: 12px; padding: 12px; }
+  .q { font-size: 17px; } .q b { font-size: 25px; white-space: nowrap; }
+  .qno { float: right; font-size: 13px; color: #777; }
+  .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 23px; padding: 8px; background: #f7f0e0; border-radius: 10px; margin-top: 8px; min-height: 92px; }
+  .slot { display: inline-flex; align-items: center; gap: 4px; }
+  input.box { width: 52px; height: 44px; font-size: 21px; text-align: center; border: 2px solid #8a6d3b; border-radius: 8px; background: #fff; }
+  input.box:focus { outline: none; border-color: #1565c0; box-shadow: 0 0 0 3px #bbdefb; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; }
+  .frac .bar { width: 58px; height: 3px; background: #2b2418; margin: 3px 0; }
+  .frac input.box { height: 36px; font-size: 18px; }
+  .toggle { display: inline-flex; flex-direction: column; gap: 3px; }
+  .toggle button { font-size: 12px; padding: 3px 6px; border: 1px solid #8a6d3b; background: #fff; border-radius: 5px; cursor: pointer; }
+  .toggle button.on { background: #8a6d3b; color: #fff; }
+  .opts { margin-top: 6px; font-size: 15px; }
+  .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+  .keys button { height: 44px; font-size: 20px; border: 2px solid #8a6d3b; background: #fff; border-radius: 9px; cursor: pointer; }
+  .keys .wide { grid-column: span 2; font-size: 15px; }
+  .keys .submit { background: #c62828; color: #fff; border-color: #c62828; }
+  .msg { margin-top: 6px; font-size: 15px; font-weight: bold; min-height: 40px; line-height: 1.35; }
+  .stun { position: absolute; inset: 0; background: rgba(120,120,120,.72); border-radius: 10px; display: none; align-items: center; justify-content: center; flex-direction: column; color: #fff; font-size: 22px; font-weight: bold; }
+  .stun big { font-size: 54px; }
+  .padtools { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .padtools button { padding: 5px 10px; font-size: 14px; border: 2px solid #8a6d3b; background: #fff; border-radius: 8px; cursor: pointer; }
+  .padtools button.on { background: #8a6d3b; color: #fff; }
+  canvas { width: 100%; height: 330px; background: #fff; border: 2px dashed #c9b38a; border-radius: 10px; touch-action: none; display: block; background-image: linear-gradient(#eee 1px, transparent 1px); background-size: 100% 32px; }
+  .result { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; }
+  .result .box { background: #fffaf0; border: 3px solid #8a6d3b; border-radius: 14px; padding: 24px; text-align: center; width: 340px; }
+  .result button { margin-top: 10px; padding: 8px 16px; font-size: 15px; border-radius: 8px; border: 0; background: #2e7d32; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <b>[목업] 대결 화면</b>
+  <span>컴퓨터 난이도
+    <select id="level">
+      <option value="40,0.30">쉬움 (약 40초, 30% 틀림)</option>
+      <option value="25,0.15" selected>보통 (약 25초, 15% 틀림)</option>
+      <option value="15,0.05">어려움 (약 15초, 5% 틀림)</option>
+    </select>
+  </span>
+  <label><input type="checkbox" id="fast"> 목업 확인용: 컴퓨터 시간을 1/3로</label>
+  <button onclick="location.reload()">처음부터</button>
+</header>
+
+<section class="top">
+  <div class="left">
+    <div class="name">🔵 나</div>
+    <div class="hp"><i id="hp0" style="width:100%"></i></div>
+    <div class="streak">연속 <span id="a0"></span><span id="a1"></span><span id="a2"></span> <small id="hpt0">100</small></div>
+  </div>
+  <div class="timer" id="timer">60</div>
+  <div class="right">
+    <div class="name">컴퓨터 🔴</div>
+    <div class="hp"><i id="hp1" style="width:100%"></i></div>
+    <div class="streak"><small id="hpt1">100</small> 연속 <span id="b0"></span><span id="b1"></span><span id="b2"></span></div>
+  </div>
+</section>
+
+<section class="arena">
+  <div class="fighter" id="f0"><span class="body">🤺</span></div>
+  <div class="fighter" id="f1"><span class="body">🤺</span></div>
+  <div class="pow" id="pow">퍽!</div>
+  <div class="feed" id="feed">준비… 시작!</div>
+</section>
+
+<div class="main">
+  <section class="card">
+    <div class="q"><span class="qno" id="qno"></span>다음 이차방정식을 푸시오.<br><b id="eq"></b></div>
+    <div class="answer">
+      x = <span class="slot" id="slot1"></span>
+      <span id="orPart">또는&nbsp; x = <span class="slot" id="slot2"></span></span>
+    </div>
+    <div class="opts"><label><input type="checkbox" id="double"> 해가 하나뿐이에요 (중근)</label></div>
+    <div class="keys">
+      <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button>
+      <button data-act="minus">−</button><button data-act="back">⌫</button>
+      <button>6</button><button>7</button><button>8</button><button>9</button><button>0</button>
+      <button class="wide" data-act="next">다음 칸 ▶</button>
+      <button class="wide submit" data-act="submit" style="grid-column: 6 / span 2;">공격! (제출)</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="stun" id="stun"><span>틀렸어요! 잠깐 멈춤</span><big id="stunN">3</big></div>
+  </section>
+  <section class="card">
+    <div class="padtools"><b>연습장</b>
+      <button id="pen" class="on">✏️ 펜</button><button id="eraser">🧽 지우개</button><button id="clear">🗑️ 전체 지우기</button>
+    </div>
+    <canvas id="pad"></canvas>
+  </section>
+</div>
+
+<div class="result" id="result"><div class="box"><h2 id="rtitle"></h2><p id="rtext"></p><button onclick="location.reload()">다시 대결</button></div></div>
+
+<script>
+  // 예시 문제 (쉬운 유형 → 어려운 유형)
+  var Q = [
+    { eq: "x² − 7x = 0", ans: [[0,1],[7,1]], exp: "x(x − 7) = 0" },
+    { eq: "2x² + 5x = 0", ans: [[0,1],[-5,2]], exp: "x(2x + 5) = 0" },
+    { eq: "x² − 9 = 0", ans: [[3,1],[-3,1]], exp: "(x + 3)(x − 3) = 0" },
+    { eq: "4x² − 25 = 0", ans: [[5,2],[-5,2]], exp: "(2x + 5)(2x − 5) = 0" },
+    { eq: "x² − 6x + 9 = 0", ans: [[3,1]], exp: "(x − 3)² = 0 → 중근" },
+    { eq: "x² + 10x + 25 = 0", ans: [[-5,1]], exp: "(x + 5)² = 0 → 중근" },
+    { eq: "x² − x − 6 = 0", ans: [[3,1],[-2,1]], exp: "(x − 3)(x + 2) = 0" },
+    { eq: "x² + 5x − 14 = 0", ans: [[-7,1],[2,1]], exp: "(x + 7)(x − 2) = 0" },
+    { eq: "2x² + x − 3 = 0", ans: [[1,1],[-3,2]], exp: "(x − 1)(2x + 3) = 0" },
+    { eq: "3x² + 5x − 2 = 0", ans: [[1,3],[-2,1]], exp: "(3x − 1)(x + 2) = 0" },
+    { eq: "x(x − 1) = 6", ans: [[3,1],[-2,1]], exp: "x² − x − 6 = 0 → (x − 3)(x + 2) = 0" },
+    { eq: "(x + 1)² = 3x + 7", ans: [[3,1],[-2,1]], exp: "x² − x − 6 = 0 → (x − 3)(x + 2) = 0" }
+  ];
+  var hp = [100, 100], streak = [0, 0], qi = -1, timeLeft = 60, busy = true, over = false;
+  var tickT = null, cpuT = null, stunUntil = [0, 0];
+
+  // ---------- 입력칸 ----------
+  function makeSlot(el, mode) {
+    el.innerHTML = mode === "int" ? '<input class="box" data-k inputmode="none">'
+      : '<span class="frac"><input class="box" data-k inputmode="none" placeholder="분자"><span class="bar"></span><input class="box" data-k inputmode="none" placeholder="분모"></span>';
+    var t = document.createElement("span"); t.className = "toggle";
+    t.innerHTML = '<button class="' + (mode === "int" ? "on" : "") + '">정수</button><button class="' + (mode === "frac" ? "on" : "") + '">분수</button>';
+    t.children[0].onclick = function () { makeSlot(el, "int"); };
+    t.children[1].onclick = function () { makeSlot(el, "frac"); };
+    el.appendChild(t); el.dataset.mode = mode;
+  }
+  function resetInputs() { makeSlot(slot1, "int"); makeSlot(slot2, "int"); double.checked = false; orPart.style.display = ""; current = null; }
+  double.onchange = function () { orPart.style.display = this.checked ? "none" : ""; };
+  var current = null;
+  document.addEventListener("focusin", function (e) { if (e.target.hasAttribute && e.target.hasAttribute("data-k")) current = e.target; });
+  function boxes() { return Array.prototype.filter.call(document.querySelectorAll("input[data-k]"), function (b) { return b.offsetParent !== null; }); }
+  document.querySelectorAll(".keys button").forEach(function (btn) {
+    btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    btn.onclick = function () {
+      var act = btn.dataset.act;
+      if (act === "submit") { submit(); return; }
+      if (!current) { current = boxes()[0]; current.focus(); if (act) return; }
+      if (act === "back") current.value = current.value.slice(0, -1);
+      else if (act === "minus") current.value = current.value.charAt(0) === "-" ? current.value.slice(1) : "-" + current.value;
+      else if (act === "next") { var all = boxes(), i = all.indexOf(current); current = all[(i + 1) % all.length]; current.focus(); }
+      else if (current.value.replace("-", "").length < 3) current.value += btn.textContent;
+    };
+  });
+
+  // ---------- 채점 ----------
+  function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = b; b = a % b; a = t; } return a; }
+  function readSlot(el) {
+    var ins = el.querySelectorAll("input");
+    if (el.dataset.mode === "int") return ins[0].value === "" || ins[0].value === "-" ? null : [+ins[0].value, 1];
+    if (ins[0].value === "" || ins[1].value === "" || ins[0].value === "-" || +ins[1].value === 0) return null;
+    return [+ins[0].value, +ins[1].value];
+  }
+  function fmt(a) { return a[1] === 1 ? String(a[0]) : (a[0] < 0 ? "−" : "") + Math.abs(a[0]) + "/" + a[1]; }
+  function setMsg(t, c) { msg.style.color = c; msg.innerHTML = t; }
+  function submit() {
+    if (busy || over || Date.now() < stunUntil[0]) return;
+    var single = double.checked;
+    var vals = single ? [readSlot(slot1)] : [readSlot(slot1), readSlot(slot2)];
+    if (vals.some(function (v) { return v === null; })) { setMsg("빈 칸이 있어요.", "#b26a00"); return; }
+    if (vals.some(function (v) { return v[1] !== 1 && (gcd(v[0], v[1]) !== 1 || v[1] < 0); })) { setMsg("기약분수로 입력해 주세요. (멈춤 없음)", "#b26a00"); return; }
+    var q = Q[qi % Q.length];
+    var got = vals.map(function (v) { return v[0] / v[1]; }).sort(function (a, b) { return a - b; });
+    var ans = q.ans.map(function (v) { return v[0] / v[1]; }).sort(function (a, b) { return a - b; });
+    var ok = got.length === ans.length && got.every(function (g, i) { return Math.abs(g - ans[i]) < 1e-9; });
+    if (ok) { setMsg("정답! 먼저 맞혔어요!", "#2e7d32"); hit(0); }
+    else { setMsg("", "#000"); stun(0); }
+  }
+
+  // ---------- 멈춤 ----------
+  function stun(p) {
+    stunUntil[p] = Date.now() + 3000;
+    if (p === 0) {
+      var n = 3; stunN.textContent = n; document.getElementById("stun").style.display = "flex";
+      var t = setInterval(function () { n--; stunN.textContent = n; if (n <= 0) { clearInterval(t); document.getElementById("stun").style.display = "none"; } }, 1000);
+    } else feed.textContent = "컴퓨터가 틀려서 3초 멈춤!";
+  }
+
+  // ---------- 컴퓨터 ----------
+  function cpuPlan() {
+    var lv = level.value.split(","), base = +lv[0], miss = +lv[1];
+    if (fast.checked) base = base / 3;
+    var t = base * (0.75 + Math.random() * 0.5) * 1000;
+    cpuT = setTimeout(function () {
+      if (busy || over) return;
+      if (Math.random() < miss) { stun(1); cpuT = setTimeout(function () { if (!busy && !over) hit(1); }, 3000 + base * 300); }
+      else hit(1);
+    }, t);
+  }
+
+  // ---------- 공격 ----------
+  function hit(a) {
+    busy = true; clearTimeout(cpuT); clearInterval(tickT);
+    var d = 1 - a;
+    streak[a]++; streak[d] = 0;
+    var kick = streak[a] >= 3, dmg = kick ? 20 : 10;
+    if (kick) streak[a] = 0;
+    hp[d] = Math.max(0, hp[d] - dmg);
+    var fa = document.getElementById("f" + a), fd = document.getElementById("f" + d);
+    fa.classList.add("dash" + a);
+    setTimeout(function () {
+      fd.classList.add("hurt");
+      pow.textContent = kick ? "발차기!! −20" : "퍽! −10";
+      pow.classList.add("show");
+    }, 150);
+    setTimeout(function () { fa.classList.remove("dash" + a); fd.classList.remove("hurt"); pow.classList.remove("show"); }, 900);
+    feed.textContent = (a === 0 ? "내가" : "컴퓨터가") + " 먼저 맞혔다! " + (kick ? "3연속 발차기!" : "");
+    if (a === 1) setMsg("컴퓨터가 먼저 맞혔어요. 정답: x = " + Q[qi % Q.length].ans.map(fmt).join(", x = ") + "<br><small>풀이: " + Q[qi % Q.length].exp + "</small>", "#c62828");
+    draw();
+    if (hp[d] <= 0) { over = true; setTimeout(function () { end(a === 0); }, 1100); return; }
+    setTimeout(nextQ, a === 1 ? 4000 : 1600);
+  }
+  function timeout() {
+    busy = true; clearTimeout(cpuT); clearInterval(tickT);
+    streak = [0, 0]; draw();
+    feed.textContent = "시간 초과! 아무도 못 맞혔어요.";
+    setMsg("시간 초과. 정답: x = " + Q[qi % Q.length].ans.map(fmt).join(", x = ") + "<br><small>풀이: " + Q[qi % Q.length].exp + "</small>", "#555");
+    setTimeout(nextQ, 5000);
+  }
+  function nextQ() {
+    qi++; timeLeft = 60; busy = false; stunUntil = [0, 0];
+    eq.textContent = Q[qi % Q.length].eq; qno.textContent = (qi + 1) + "번째 문제";
+    resetInputs(); clearPad(); setMsg("", "#000"); feed.textContent = "누가 먼저 맞힐까?";
+    timer.textContent = 60; timer.className = "timer";
+    tickT = setInterval(function () {
+      timeLeft--; timer.textContent = timeLeft; timer.className = "timer" + (timeLeft <= 10 ? " low" : "");
+      if (timeLeft <= 0) timeout();
+    }, 1000);
+    cpuPlan();
+  }
+  function draw() {
+    for (var p = 0; p < 2; p++) {
+      document.getElementById("hp" + p).style.width = hp[p] + "%";
+      document.getElementById("hpt" + p).textContent = hp[p];
+      for (var i = 0; i < 3; i++) document.getElementById((p ? "b" : "a") + i).className = i < streak[p] ? "on" : "";
+    }
+  }
+  function end(win) {
+    rtitle.textContent = win ? "🏆 승리!" : "😵 패배…";
+    rtext.textContent = (qi + 1) + "문제 만에 끝났어요. 내 체력 " + hp[0] + " / 컴퓨터 체력 " + hp[1];
+    result.style.display = "flex";
+  }
+
+  // ---------- 연습장 ----------
+  var ctx = pad.getContext("2d"), drawing = false, mode = "pen";
+  function sizePad() { var r = pad.getBoundingClientRect(); pad.width = r.width; pad.height = r.height; }
+  function clearPad() { ctx.clearRect(0, 0, pad.width, pad.height); }
+  pad.addEventListener("pointerdown", function (e) { drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener("pointermove", function (e) {
+    if (!drawing) return;
+    ctx.globalCompositeOperation = mode === "pen" ? "source-over" : "destination-out";
+    ctx.lineWidth = mode === "pen" ? 3 : 24; ctx.lineCap = "round"; ctx.strokeStyle = "#222";
+    ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke();
+  });
+  pad.addEventListener("pointerup", function () { drawing = false; });
+  pen.onclick = function () { mode = "pen"; pen.className = "on"; eraser.className = ""; };
+  eraser.onclick = function () { mode = "eraser"; eraser.className = "on"; pen.className = ""; };
+  clear.onclick = clearPad;
+  window.addEventListener("resize", sizePad);
+
+  sizePad(); resetInputs(); draw();
+  setTimeout(nextQ, 1200);
+</script>
+</body>
+</html>

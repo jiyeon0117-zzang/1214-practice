@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[목업] 보스전 화면</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #241b2f; color: #2b2418; }
+  header { padding: 10px 16px; background: #15101c; color: #eee; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 3px 0 0; font-size: 13px; opacity: .8; }
+  .boss { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: #3a2a4a; color: #fff; flex-wrap: wrap; }
+  .boss .face { font-size: 56px; transition: transform .15s; }
+  .boss .face.hit { transform: scale(.8) rotate(-8deg); }
+  .hpwrap { flex: 1; min-width: 220px; }
+  .hpbar { height: 22px; background: #15101c; border-radius: 11px; overflow: hidden; border: 2px solid #fff3; }
+  .hpbar i { display: block; height: 100%; background: linear-gradient(90deg, #e53935, #ff7043); transition: width .4s; }
+  .hptext { font-size: 14px; margin-top: 4px; }
+  .info { font-size: 15px; text-align: right; }
+  .streak span { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #ffca28; margin-left: 3px; vertical-align: middle; }
+  .streak span.on { background: #ffca28; }
+  .main { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+  .card { background: #fffaf0; border: 2px solid #c9b38a; border-radius: 12px; padding: 14px; }
+  .q { font-size: 18px; } .q b { font-size: 26px; white-space: nowrap; }
+  .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 24px; padding: 10px; background: #f7f0e0; border-radius: 10px; margin-top: 10px; min-height: 100px; }
+  .slot { display: inline-flex; align-items: center; gap: 4px; }
+  input.box { width: 54px; height: 46px; font-size: 22px; text-align: center; border: 2px solid #8a6d3b; border-radius: 8px; background: #fff; }
+  input.box:focus { outline: none; border-color: #1565c0; box-shadow: 0 0 0 3px #bbdefb; }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; }
+  .frac .bar { width: 60px; height: 3px; background: #2b2418; margin: 3px 0; }
+  .frac input.box { height: 38px; font-size: 19px; }
+  .toggle { display: inline-flex; flex-direction: column; gap: 3px; }
+  .toggle button { font-size: 12px; padding: 3px 6px; border: 1px solid #8a6d3b; background: #fff; border-radius: 5px; cursor: pointer; }
+  .toggle button.on { background: #8a6d3b; color: #fff; }
+  .opts { margin-top: 8px; font-size: 15px; }
+  .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+  .keys button { height: 46px; font-size: 20px; border: 2px solid #8a6d3b; background: #fff; border-radius: 9px; cursor: pointer; }
+  .keys .wide { grid-column: span 2; font-size: 15px; }
+  .keys .submit { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+  .msg { margin-top: 8px; font-size: 16px; font-weight: bold; min-height: 46px; line-height: 1.4; }
+  .weapons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .weapons button { flex: 1; min-width: 120px; padding: 6px; border: 2px solid #8a6d3b; background: #fff; border-radius: 10px; cursor: pointer; font-size: 13px; text-align: left; }
+  .weapons button b { font-size: 18px; }
+  .weapons button.armed { background: #fff3c4; border-color: #f9a825; box-shadow: 0 0 0 3px #ffe082; }
+  .weapons button:disabled { opacity: .35; cursor: default; }
+  .padtools { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
+  .padtools button { padding: 6px 12px; font-size: 15px; border: 2px solid #8a6d3b; background: #fff; border-radius: 8px; cursor: pointer; }
+  .padtools button.on { background: #8a6d3b; color: #fff; }
+  canvas { width: 100%; height: 420px; background: #fff; border: 2px dashed #c9b38a; border-radius: 10px; touch-action: none; display: block;
+           background-image: linear-gradient(#eee 1px, transparent 1px); background-size: 100% 32px; }
+  .result { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; }
+  .result .box { background: #fffaf0; border: 3px solid #8a6d3b; border-radius: 14px; padding: 24px; text-align: center; width: 340px; }
+  .result button { margin-top: 10px; padding: 8px 16px; font-size: 15px; border-radius: 8px; border: 2px solid #2e7d32; background: #2e7d32; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>[목업] 보스전 화면</h1>
+  <p>실제로 풀어 볼 수 있습니다(문제 10개는 예시). 정답 1개 = 피해 10, 3연속 정답 = 보너스 40. 문제마다 기회 1번. 무기 4개를 모두 가진 상태로 시작합니다.</p>
+</header>
+
+<section class="boss">
+  <div class="face" id="face">👹</div>
+  <div class="hpwrap">
+    <div><b>인수분해 마왕</b></div>
+    <div class="hpbar"><i id="hp" style="width:100%"></i></div>
+    <div class="hptext">체력 <b id="hpnum">100</b> / 100</div>
+  </div>
+  <div class="info">
+    문제 <b id="qno">1</b> / 10<br>
+    <span class="streak">연속 <span id="s0"></span><span id="s1"></span><span id="s2"></span></span>
+  </div>
+</section>
+
+<div class="main">
+  <section class="card">
+    <div class="q">다음 이차방정식을 푸시오. &nbsp; <b id="eq"></b></div>
+    <div class="answer">
+      x = <span class="slot" id="slot1"></span>
+      <span id="orPart">또는&nbsp; x = <span class="slot" id="slot2"></span></span>
+    </div>
+    <div class="opts"><label><input type="checkbox" id="double"> 해가 하나뿐이에요 (중근)</label></div>
+    <div class="keys">
+      <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button>
+      <button data-act="minus">−</button><button data-act="back">⌫</button>
+      <button>6</button><button>7</button><button>8</button><button>9</button><button>0</button>
+      <button class="wide" data-act="next">다음 칸 ▶</button>
+      <button class="wide submit" data-act="submit" style="grid-column: 6 / span 2;">공격! (제출)</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="weapons">
+      <button id="wShield"><b>🛡️ 방패</b><br>이번에 틀려도 연속 유지</button>
+      <button id="wSword"><b>⚔️ 검</b><br>이번 정답 피해 2배(20)</button>
+      <button id="wGlass"><b>🔍 돋보기</b><br>틀리면 한 번 더 도전</button>
+      <button id="wBow"><b>🏹 활</b><br>2연속만으로 보너스</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="padtools">
+      <b>연습장</b>
+      <button id="pen" class="on">✏️ 펜</button>
+      <button id="eraser">🧽 지우개</button>
+      <button id="clear">🗑️ 전체 지우기</button>
+    </div>
+    <canvas id="pad"></canvas>
+  </section>
+</div>
+
+<div class="result" id="result"><div class="box"><h2 id="rtitle"></h2><p id="rtext"></p><button onclick="location.reload()">처음부터 다시 (목업)</button></div></div>
+
+<script>
+  // 예시 문제 10개: 해는 [분자, 분모]
+  var Q = [
+    { eq: "x² − 5x + 6 = 0", ans: [[2,1],[3,1]], exp: "(x − 2)(x − 3) = 0" },
+    { eq: "x² − 7x = 0", ans: [[0,1],[7,1]], exp: "x(x − 7) = 0" },
+    { eq: "x² + 8x + 16 = 0", ans: [[-4,1]], exp: "(x + 4)² = 0 → 중근" },
+    { eq: "2x² − 5x − 3 = 0", ans: [[-1,2],[3,1]], exp: "(2x + 1)(x − 3) = 0" },
+    { eq: "4x² − 9 = 0", ans: [[3,2],[-3,2]], exp: "(2x + 3)(2x − 3) = 0" },
+    { eq: "x(x + 2) = 15", ans: [[-5,1],[3,1]], exp: "x² + 2x − 15 = 0 → (x + 5)(x − 3) = 0" },
+    { eq: "3x² + 5x − 2 = 0", ans: [[1,3],[-2,1]], exp: "(3x − 1)(x + 2) = 0" },
+    { eq: "x² − 10x + 25 = 0", ans: [[5,1]], exp: "(x − 5)² = 0 → 중근" },
+    { eq: "3x² − 12 = 0", ans: [[2,1],[-2,1]], exp: "3(x + 2)(x − 2) = 0" },
+    { eq: "6x² − x − 2 = 0", ans: [[-1,2],[2,3]], exp: "(2x + 1)(3x − 2) = 0" }
+  ];
+  var qi = 0, hp = 100, streak = 0, glassUsedHere = false;
+  var armed = { shield: false, sword: false, glass: false, bow: false }, used = { shield: false, sword: false, glass: false, bow: false };
+  var wBtn = { shield: wShield, sword: wSword, glass: wGlass, bow: wBow };
+
+  // ---- 입력칸 ----
+  function makeSlot(el, mode) {
+    el.innerHTML = mode === "int" ? '<input class="box" data-k inputmode="none">'
+      : '<span class="frac"><input class="box" data-k inputmode="none" placeholder="분자"><span class="bar"></span><input class="box" data-k inputmode="none" placeholder="분모"></span>';
+    var t = document.createElement("span"); t.className = "toggle";
+    t.innerHTML = '<button class="' + (mode === "int" ? "on" : "") + '">정수</button><button class="' + (mode === "frac" ? "on" : "") + '">분수</button>';
+    t.children[0].onclick = function () { makeSlot(el, "int"); };
+    t.children[1].onclick = function () { makeSlot(el, "frac"); };
+    el.appendChild(t); el.dataset.mode = mode;
+  }
+  function resetInputs() {
+    makeSlot(slot1, "int"); makeSlot(slot2, "int");
+    document.getElementById("double").checked = false; orPart.style.display = "";
+    current = null;
+  }
+  document.getElementById("double").onchange = function () { orPart.style.display = this.checked ? "none" : ""; };
+  var current = null;
+  document.addEventListener("focusin", function (e) { if (e.target.hasAttribute && e.target.hasAttribute("data-k")) current = e.target; });
+  function boxes() { return Array.prototype.filter.call(document.querySelectorAll("input[data-k]"), function (b) { return b.offsetParent !== null; }); }
+  document.querySelectorAll(".keys button").forEach(function (btn) {
+    btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    btn.onclick = function () {
+      var act = btn.dataset.act;
+      if (act === "submit") { submit(); return; }
+      if (!current) { current = boxes()[0]; current.focus(); if (act) return; }
+      if (act === "back") current.value = current.value.slice(0, -1);
+      else if (act === "minus") current.value = current.value.charAt(0) === "-" ? current.value.slice(1) : "-" + current.value;
+      else if (act === "next") { var all = boxes(), i = all.indexOf(current); current = all[(i + 1) % all.length]; current.focus(); }
+      else if (current.value.replace("-", "").length < 3) current.value += btn.textContent;
+    };
+  });
+
+  // ---- 무기 ----
+  Object.keys(wBtn).forEach(function (k) {
+    wBtn[k].onclick = function () { if (used[k]) return; armed[k] = !armed[k]; wBtn[k].className = armed[k] ? "armed" : ""; };
+  });
+  function consume(k) { armed[k] = false; used[k] = true; wBtn[k].className = ""; wBtn[k].disabled = true; }
+
+  // ---- 채점 ----
+  function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = b; b = a % b; a = t; } return a; }
+  function readSlot(el) {
+    var ins = el.querySelectorAll("input");
+    if (el.dataset.mode === "int") return ins[0].value === "" || ins[0].value === "-" ? null : [+ins[0].value, 1];
+    if (ins[0].value === "" || ins[1].value === "" || ins[0].value === "-" || +ins[1].value === 0) return null;
+    return [+ins[0].value, +ins[1].value];
+  }
+  function fmt(a) { return a[1] === 1 ? String(a[0]) : (a[0] < 0 ? "−" : "") + Math.abs(a[0]) + "/" + a[1]; }
+  function setMsg(t, c) { msg.style.color = c; msg.innerHTML = t; }
+  function submit() {
+    var single = document.getElementById("double").checked;
+    var vals = single ? [readSlot(slot1)] : [readSlot(slot1), readSlot(slot2)];
+    if (vals.some(function (v) { return v === null; })) { setMsg("빈 칸이 있어요.", "#b26a00"); return; }
+    if (vals.some(function (v) { return v[1] !== 1 && (gcd(v[0], v[1]) !== 1 || v[1] < 0); })) { setMsg("기약분수로 입력해 주세요. (기회는 줄지 않아요)", "#b26a00"); return; }
+    var q = Q[qi];
+    var got = vals.map(function (v) { return v[0] / v[1]; }).sort(function (a, b) { return a - b; });
+    var ans = q.ans.map(function (v) { return v[0] / v[1]; }).sort(function (a, b) { return a - b; });
+    var ok = got.length === ans.length && got.every(function (g, i) { return Math.abs(g - ans[i]) < 1e-9; });
+    if (ok) {
+      var dmg = 10, note = "정답! 피해 10";
+      if (armed.sword) { dmg = 20; note = "⚔️ 검! 피해 20"; consume("sword"); }
+      streak++;
+      var need = armed.bow ? 2 : 3;
+      if (streak >= need) { dmg += 40; note += " + 🔥 연속 보너스 40"; streak = 0; if (need === 2) consume("bow"); }
+      hp = Math.max(0, hp - dmg);
+      face.classList.add("hit"); setTimeout(function () { face.classList.remove("hit"); }, 200);
+      setMsg(note + " (총 " + dmg + ")", "#2e7d32");
+      next();
+    } else {
+      if (armed.glass && !glassUsedHere) { glassUsedHere = true; consume("glass"); setMsg("🔍 돋보기! 이 문제를 한 번 더 풀 수 있어요.", "#1565c0"); return; }
+      var keep = armed.shield;
+      if (keep) consume("shield"); else streak = 0;
+      setMsg((keep ? "🛡️ 방패로 연속을 지켰어요. " : "아쉬워요, 연속이 끊겼어요. ") + "정답: x = " + q.ans.map(fmt).join(", x = ") + "<br><small>풀이: " + q.exp + "</small>", "#c62828");
+      next();
+    }
+  }
+  function next() {
+    qi++; glassUsedHere = false;
+    draw();
+    if (hp <= 0) return end(true);
+    if (qi >= Q.length) return end(false);
+    resetInputs(); clearPad();
+  }
+  function end(win) {
+    rtitle.textContent = win ? "🎉 마왕을 무찔렀어요!" : "😵 마왕이 아직 살아 있어요";
+    rtext.textContent = win ? (qi + "문제 만에 승리!") : ("남은 체력 " + hp + ". 실제 게임에서는 새 문제로 다시 도전합니다.");
+    setTimeout(function () { result.style.display = "flex"; }, 900);
+  }
+  function draw() {
+    hpEl.style.width = hp + "%"; hpnum.textContent = hp;
+    qno.textContent = Math.min(qi + 1, 10);
+    for (var i = 0; i < 3; i++) document.getElementById("s" + i).className = i < streak ? "on" : "";
+    s2.style.display = armed.bow ? "none" : "";
+    if (qi < Q.length) eq.textContent = Q[qi].eq;
+  }
+  var hpEl = document.getElementById("hp");
+
+  // ---- 연습장 ----
+  var pad = document.getElementById("pad"), ctx = pad.getContext("2d"), drawing = false, mode = "pen";
+  function sizePad() { var r = pad.getBoundingClientRect(); pad.width = r.width; pad.height = r.height; }
+  function clearPad() { ctx.clearRect(0, 0, pad.width, pad.height); }
+  pad.addEventListener("pointerdown", function (e) { drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener("pointermove", function (e) {
+    if (!drawing) return;
+    ctx.globalCompositeOperation = mode === "pen" ? "source-over" : "destination-out";
+    ctx.lineWidth = mode === "pen" ? 3 : 24; ctx.lineCap = "round"; ctx.strokeStyle = "#222";
+    ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke();
+  });
+  pad.addEventListener("pointerup", function () { drawing = false; });
+  document.getElementById("pen").onclick = function () { mode = "pen"; this.className = "on"; eraser.className = ""; };
+  document.getElementById("eraser").onclick = function () { mode = "eraser"; this.className = "on"; pen.className = ""; };
+  document.getElementById("clear").onclick = clearPad;
+  window.addEventListener("resize", sizePad);
+
+  sizePad(); resetInputs(); draw();
+  document.querySelectorAll(".weapons button").forEach(function (b) { b.addEventListener("click", draw); });
+</script>
+</body>
+</html>
