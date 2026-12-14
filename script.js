@@ -119,3 +119,393 @@ QQ.cpuPlan = function (level, rng) {
 };
 
 QQ.makeRoomCode = function (rng) { return String(1000 + Math.floor(rng() * 9000)); };
+
+// 결과 목록에 q번 문제의 결과를 한 번만 기록 (이미 났거나 아직 아닌 문제면 false)
+QQ.recordResult = function (results, q, entry) {
+  if (results.length !== q) return false;
+  results.push(entry);
+  return true;
+};
+
+// 정답 보여 주기: "x = 1 또는 x = −3/2", 중근이면 "x = 3 (중근)"
+QQ.formatAnswer = function (problem) {
+  var xs = problem.해.map(function (s) { return "x = " + s.replace("-", "−"); });
+  return xs.length === 1 ? xs[0] + " (중근)" : xs.join(" 또는 ");
+};
+
+// ------------------------------------------------------------
+// 2) 입력칸 · 숫자판
+// ------------------------------------------------------------
+var Input = {
+  current: null,
+  els: null,
+  init: function () {
+    var self = this;
+    this.els = { slot1: byId("slot1"), slot2: byId("slot2"), double: byId("double"), orPart: byId("orPart") };
+    this.els.double.onchange = function () { self.els.orPart.style.display = this.checked ? "none" : ""; self.focusFirst(); };
+    document.addEventListener("focusin", function (e) { if (e.target.classList && e.target.classList.contains("box") && e.target.closest("#qcard")) self.current = e.target; });
+    Array.prototype.forEach.call(byId("keys").querySelectorAll("button"), function (btn) {
+      btn.addEventListener("mousedown", function (e) { e.preventDefault(); });   // 칸 포커스 유지
+      btn.addEventListener("click", function () { self.key(btn.dataset.act || btn.textContent); });
+    });
+    // PC 키보드
+    document.addEventListener("keydown", function (e) {
+      if (!Screens.is("duel")) return;
+      var k = e.key;
+      if (/^[0-9]$/.test(k)) self.key(k);
+      else if (k === "-" || k === "Subtract") self.key("minus");
+      else if (k === "Backspace") self.key("back");
+      else if (k === "Tab") self.key("next");
+      else if (k === "Enter") self.key("submit");
+      else return;
+      e.preventDefault();
+    });
+  },
+  makeSlot: function (el, mode) {
+    var self = this;
+    el.innerHTML = mode === "int"
+      ? '<input class="box" readonly inputmode="none">'
+      : '<span class="frac"><input class="box" readonly inputmode="none" placeholder="분자"><span class="bar"></span><input class="box" readonly inputmode="none" placeholder="분모"></span>';
+    var t = document.createElement("span");
+    t.className = "toggle";
+    t.innerHTML = '<button type="button" class="' + (mode === "int" ? "on" : "") + '">정수</button><button type="button" class="' + (mode === "frac" ? "on" : "") + '">분수</button>';
+    t.children[0].onclick = function () { self.makeSlot(el, "int"); el.querySelector("input").focus(); };
+    t.children[1].onclick = function () { self.makeSlot(el, "frac"); el.querySelector("input").focus(); };
+    el.appendChild(t);
+    el.dataset.mode = mode;
+  },
+  reset: function () {
+    this.makeSlot(this.els.slot1, "int");
+    this.makeSlot(this.els.slot2, "int");
+    this.els.double.checked = false;
+    this.els.orPart.style.display = "";
+    this.current = null;
+  },
+  boxes: function () {
+    return Array.prototype.filter.call(document.querySelectorAll("#qcard input.box"), function (b) { return b.offsetParent !== null; });
+  },
+  focusFirst: function () { var b = this.boxes()[0]; if (b) { b.focus(); this.current = b; } },
+  key: function (k) {
+    if (k === "submit") { Duel.submit(); return; }
+    if (!Duel.canType()) return;
+    if (!this.current || this.current.offsetParent === null) { this.focusFirst(); if (k === "next") return; }
+    var c = this.current;
+    if (k === "back") c.value = c.value.slice(0, -1);
+    else if (k === "minus") c.value = c.value.charAt(0) === "-" ? c.value.slice(1) : "-" + c.value;
+    else if (k === "next") { var all = this.boxes(), i = all.indexOf(c); this.current = all[(i + 1) % all.length]; this.current.focus(); }
+    else if (/^[0-9]$/.test(k) && c.value.replace("-", "").length < 3) c.value += k;
+  },
+  read: function () {
+    function slot(el) {
+      var ins = el.querySelectorAll("input");
+      return el.dataset.mode === "int" ? { mode: "int", a: ins[0].value } : { mode: "frac", a: ins[0].value, b: ins[1].value };
+    }
+    return { single: this.els.double.checked, slots: [slot(this.els.slot1), slot(this.els.slot2)] };
+  }
+};
+
+// ------------------------------------------------------------
+// 3) 연습장
+// ------------------------------------------------------------
+var Pad = {
+  init: function () {
+    var pad = byId("pad"), ctx = pad.getContext("2d"), drawing = false, mode = "pen";
+    this.pad = pad; this.ctx = ctx;
+    pad.addEventListener("pointerdown", function (e) { drawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); pad.setPointerCapture(e.pointerId); e.preventDefault(); });
+    pad.addEventListener("pointermove", function (e) {
+      if (!drawing) return;
+      ctx.globalCompositeOperation = mode === "pen" ? "source-over" : "destination-out";
+      ctx.lineWidth = mode === "pen" ? 3 : 24; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#222";
+      ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke();
+    });
+    pad.addEventListener("pointerup", function () { drawing = false; });
+    pad.addEventListener("pointercancel", function () { drawing = false; });
+    byId("pen").onclick = function () { mode = "pen"; byId("pen").className = "on"; byId("eraser").className = ""; };
+    byId("eraser").onclick = function () { mode = "eraser"; byId("eraser").className = "on"; byId("pen").className = ""; };
+    byId("clearPad").onclick = function () { Pad.clear(); };
+    window.addEventListener("resize", function () { Pad.size(); });
+  },
+  size: function () {
+    var r = this.pad.getBoundingClientRect();
+    if (r.width && (this.pad.width !== Math.round(r.width) || this.pad.height !== Math.round(r.height))) {
+      this.pad.width = Math.round(r.width); this.pad.height = Math.round(r.height);
+    }
+  },
+  clear: function () { this.ctx.clearRect(0, 0, this.pad.width, this.pad.height); }
+};
+
+// ------------------------------------------------------------
+// 4) 화면 전환
+// ------------------------------------------------------------
+function byId(id) { return document.getElementById(id); }
+
+var Screens = {
+  cur: null,
+  show: function (name) {
+    Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.classList.remove("active"); });
+    byId("screen-" + name).classList.add("active");
+    this.cur = name;
+    window.scrollTo(0, 0);
+  },
+  is: function (name) { return this.cur === name; }
+};
+
+var App = { mode: "cpu", animal: null, level: "normal", oppAnimal: null, ctrl: null };
+
+App.home = function () {
+  Duel.stop();
+  if (App.onHome) App.onHome();
+  Screens.show("start");
+};
+
+App.pickOpponentAnimal = function () {
+  var rest = QQ.ANIMALS.filter(function (a) { return a !== App.animal; });
+  return rest[Math.floor(Math.random() * rest.length)];
+};
+
+// ------------------------------------------------------------
+// 5) 대결 화면
+//    ctrl = {myRole, animals:{p1,p2}, order, startAt, now(), claim(q)→Promise<bool>,
+//            timeout(q), onEnd(state, results), onQuestion?(q, start), stop?()}
+// ------------------------------------------------------------
+var Duel = {
+  ctrl: null, results: [], shown: 0, state: null, curQ: -1, tickT: null,
+  stunUntil: 0, claiming: false, ended: false, timeoutAsked: {},
+
+  begin: function (ctrl) {
+    this.stop();
+    this.ctrl = ctrl; this.results = []; this.shown = 0; this.state = QQ.newState();
+    this.curQ = -1; this.stunUntil = 0; this.claiming = false; this.ended = false; this.timeoutAsked = {};
+    var me = ctrl.myRole, opp = this.opp();
+    byId("body0").textContent = ctrl.animals[me];
+    byId("body1").textContent = ctrl.animals[opp];
+    byId("name0").textContent = "🔵 나";
+    byId("name1").textContent = (App.mode === "cpu" ? "컴퓨터" : "상대") + " 🔴";
+    byId("eq").textContent = ""; byId("qno").textContent = "";
+    this.setMsg("", "#000"); this.feed("");
+    byId("stun").classList.remove("show");
+    Input.reset();
+    Screens.show("duel");
+    Pad.size(); Pad.clear();
+    this.draw();
+    var self = this;
+    this.tickT = setInterval(function () { self.tick(); }, 200);
+    this.tick();
+  },
+
+  stop: function () {
+    if (this.tickT) clearInterval(this.tickT);
+    this.tickT = null;
+    if (this.ctrl && this.ctrl.stop) this.ctrl.stop();
+  },
+
+  opp: function () { return this.ctrl.myRole === "p1" ? "p2" : "p1"; },
+  problem: function (q) { return PROBLEMS[QQ.problemAt(this.ctrl.order, q)]; },
+  setMsg: function (html, color) { var m = byId("msg"); m.style.color = color; m.innerHTML = html; },
+  feed: function (t) { byId("feed").textContent = t; },
+
+  // 지금 입력할 수 있는지: 문제가 시작됐고, 결과가 아직 없고, 멈춤 중이 아님
+  canType: function () {
+    if (!this.ctrl || this.ended) return false;
+    var now = this.ctrl.now(), q = this.results.length;
+    return this.curQ === q && now >= QQ.questionStart(this.ctrl.startAt, this.results, q) && now >= this.stunUntil;
+  },
+
+  tick: function () {
+    if (!this.ctrl || this.ended) return;
+    var now = this.ctrl.now(), q = this.results.length;
+    var start = QQ.questionStart(this.ctrl.startAt, this.results, q);
+    var cd = byId("countdown");
+    if (now < start) {
+      cd.textContent = q === 0 ? Math.ceil((start - now) / 1000) : "";
+      if (q === 0) this.feed("준비…");
+      byId("timer").textContent = QQ.QUESTION_MS / 1000; byId("timer").className = "timer";
+      byId("submit").disabled = true;
+      return;
+    }
+    cd.textContent = "";
+    if (this.curQ !== q) this.newQuestion(q, start);
+    var left = Math.max(0, Math.ceil((start + QQ.QUESTION_MS - now) / 1000));
+    var t = byId("timer"); t.textContent = left; t.className = "timer" + (left <= 10 ? " low" : "");
+    // 멈춤 표시
+    var stun = byId("stun");
+    if (now < this.stunUntil) { stun.classList.add("show"); byId("stunN").textContent = Math.ceil((this.stunUntil - now) / 1000); }
+    else stun.classList.remove("show");
+    byId("submit").disabled = !this.canType() || this.claiming;
+    if (left <= 0 && !this.timeoutAsked[q]) { this.timeoutAsked[q] = true; this.ctrl.timeout(q); }
+  },
+
+  newQuestion: function (q, start) {
+    this.curQ = q; this.stunUntil = 0; this.claiming = false;
+    var p = this.problem(q);
+    byId("eq").textContent = p.식;
+    byId("qno").textContent = (q + 1) + "번째 문제";
+    Input.reset(); Pad.clear();
+    this.setMsg("", "#000"); this.feed("누가 먼저 맞힐까?");
+    byId("stun").classList.remove("show");
+    if (this.ctrl.onQuestion) this.ctrl.onQuestion(q, start);
+  },
+
+  submit: function () {
+    if (!this.canType() || this.claiming) return;
+    var q = this.curQ, g = QQ.gradeAnswer(Input.read(), this.problem(q));
+    if (g.result === "blank") { this.setMsg(QQ.MSG.blank, "#b26a00"); return; }
+    if (g.result === "notReduced") { this.setMsg(QQ.MSG.notReduced + " (멈춤 없음)", "#b26a00"); return; }
+    if (g.result === "wrong") {
+      this.stunUntil = this.ctrl.now() + QQ.STUN_MS;
+      byId("stunHint").textContent = g.hint === "checkDouble" ? QQ.MSG.checkDouble : "";
+      this.setMsg(g.hint === "checkDouble" ? QQ.MSG.checkDouble : "", "#c62828");
+      this.tick();
+      return;
+    }
+    // 정답 → 먼저 맞혔는지 판정 요청
+    var self = this;
+    this.claiming = true; byId("submit").disabled = true;
+    this.setMsg("정답! 판정 중…", "#2e7d32");
+    Promise.resolve(this.ctrl.claim(q)).then(function (won) {
+      self.claiming = false;
+      if (!won && self.results.length > q && self.results[q].by !== self.ctrl.myRole) {
+        self.setMsg(QQ.MSG.slower + "<br>" + self.answerHtml(q), "#c62828");
+      }
+    });
+  },
+
+  answerHtml: function (q) {
+    var p = this.problem(q);
+    return "정답: " + QQ.formatAnswer(p) + "<br><small>풀이: " + p.풀이 + "</small>";
+  },
+
+  // 결과 목록이 바뀔 때마다 호출
+  update: function (results) {
+    if (!this.ctrl) return;
+    this.results = results.slice();
+    if (this.results.length < this.shown) this.shown = 0;   // 새 판
+    var last = null;
+    while (this.shown < this.results.length) { last = this.results[this.shown]; this.shown++; }
+    this.state = QQ.replay(this.results);
+    this.draw();
+    if (last) this.showResult(this.shown - 1, last);
+    var w = QQ.winner(this.state);
+    if (w && !this.ended) {
+      this.ended = true;
+      var self = this, st = this.state, rs = this.results.slice();
+      setTimeout(function () { self.stop(); self.ctrl.onEnd(st, rs); }, 1300);
+    }
+  },
+
+  showResult: function (q, r) {
+    var me = this.ctrl.myRole;
+    byId("stun").classList.remove("show");
+    if (r.by === "timeout") {
+      this.feed("시간 초과! 아무도 못 맞혔어요.");
+      this.setMsg("시간 초과! " + this.answerHtml(q), "#555");
+      return;
+    }
+    var prev = QQ.replay(this.results.slice(0, q)), res = QQ.applyResult(prev, r.by);
+    var mine = r.by === me;
+    var fa = byId(mine ? "f0" : "f1"), fd = byId(mine ? "f1" : "f0"), pow = byId("pow");
+    fa.classList.add("dash");
+    setTimeout(function () { fd.classList.add("hurt"); pow.textContent = res.kick ? "발차기!! −" + res.dmg : "퍽! −" + res.dmg; pow.classList.add("show"); }, 150);
+    setTimeout(function () { fa.classList.remove("dash"); fd.classList.remove("hurt"); pow.classList.remove("show"); }, 950);
+    var who = mine ? "내가" : (App.mode === "cpu" ? "컴퓨터가" : "상대가");
+    this.feed(who + " 먼저 맞혔다!" + (res.kick ? " 3연속 발차기!" : ""));
+    if (mine) this.setMsg("정답! 먼저 맞혔어요!" + (res.kick ? " 발차기!!" : ""), "#2e7d32");
+    else if (!this.claiming) this.setMsg((App.mode === "cpu" ? "컴퓨터가" : "상대가") + " 먼저 맞혔어요.<br>" + this.answerHtml(q), "#c62828");
+  },
+
+  draw: function () {
+    var me = this.ctrl.myRole, opp = this.opp(), s = this.state;
+    [[me, 0], [opp, 1]].forEach(function (x) {
+      byId("hp" + x[1]).style.width = s.hp[x[0]] + "%";
+      byId("hpt" + x[1]).textContent = s.hp[x[0]];
+      var dots = "";
+      for (var i = 0; i < QQ.KICK_STREAK; i++) dots += '<span class="' + (i < s.streak[x[0]] ? "on" : "") + '"></span>';
+      byId("dots" + x[1]).innerHTML = dots;
+    });
+  }
+};
+
+// 결과 화면
+App.showResult = function (state, results) {
+  var me = App.ctrl.myRole, win = QQ.winner(state) === me;
+  byId("r-title").textContent = win ? "🏆 승리!" : "😵 패배…";
+  byId("r-faces").textContent = App.ctrl.animals[me] + " vs " + App.ctrl.animals[me === "p1" ? "p2" : "p1"];
+  var first = 0, kicks = 0, s = QQ.newState();
+  results.forEach(function (r) {
+    var res = QQ.applyResult(s, r.by); s = res.state;
+    if (r.by === me) { first++; if (res.kick) kicks++; }
+  });
+  byId("r-stats").innerHTML =
+    "<tr><td>내가 먼저 맞힌 문제</td><td>" + first + "개</td></tr>" +
+    "<tr><td>발차기</td><td>" + kicks + "번</td></tr>" +
+    "<tr><td>나온 문제(시간 초과 포함)</td><td>" + results.length + "개</td></tr>";
+  byId("r-note").textContent = "";
+  byId("btn-again").disabled = false;
+  Screens.show("result");
+};
+
+// ------------------------------------------------------------
+// 6) 컴퓨터 대결
+// ------------------------------------------------------------
+App.startCpuMatch = function () {
+  App.mode = "cpu";
+  var results = [], timers = [];
+  function now() { return Date.now(); }
+  function add(q, by) {
+    if (QQ.recordResult(results, q, { by: by, at: now() })) { Duel.update(results); return true; }
+    return false;
+  }
+  App.ctrl = {
+    myRole: "p1",
+    animals: { p1: App.animal, p2: App.oppAnimal },
+    order: QQ.makeOrder(PROBLEMS.length, Math.random),
+    startAt: now() + 3000,
+    now: now,
+    claim: function (q) { return Promise.resolve(add(q, "p1")); },
+    timeout: function (q) { add(q, "timeout"); },
+    onQuestion: function (q, start) {
+      var plan = QQ.cpuPlan(App.level, Math.random), base = start - now();
+      if (plan.wrongAt !== null) timers.push(setTimeout(function () {
+        if (results.length === q) Duel.feed("컴퓨터가 틀려서 3초 멈춤!");
+      }, base + plan.wrongAt));
+      timers.push(setTimeout(function () { add(q, "p2"); }, base + plan.correctAt));
+    },
+    stop: function () { timers.forEach(clearTimeout); timers = []; },
+    onEnd: function (state, rs) { App.showResult(state, rs); }
+  };
+  Duel.begin(App.ctrl);
+};
+
+// ------------------------------------------------------------
+// 시작 (index.html에서만 – tests.html에는 #app이 없음)
+// ------------------------------------------------------------
+App.init = function () {
+  Input.init(); Pad.init();
+  var grid = byId("animal-grid");
+  QQ.ANIMALS.forEach(function (a) {
+    var b = document.createElement("button"); b.textContent = a;
+    b.onclick = function () {
+      App.animal = a;
+      if (App.mode === "cpu") Screens.show("level");
+      else if (App.onAnimalPicked) App.onAnimalPicked();
+    };
+    grid.appendChild(b);
+  });
+  byId("btn-cpu").onclick = function () { App.mode = "cpu"; Screens.show("animal"); };
+  var on = byId("btn-online");
+  on.disabled = true; on.textContent = "👥 친구와 대결 (준비 중)";
+  Array.prototype.forEach.call(document.querySelectorAll(".level"), function (b) {
+    b.onclick = function () { App.level = b.dataset.level; App.oppAnimal = App.pickOpponentAnimal(); App.startCpuMatch(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) {
+    b.onclick = function () { Screens.show(b.dataset.go); };
+  });
+  byId("btn-again").onclick = function () { if (App.mode === "cpu") App.startCpuMatch(); else if (App.onRematch) App.onRematch(); };
+  byId("btn-home").onclick = function () { App.home(); };
+  Screens.show("start");
+};
+
+if (document.getElementById("app")) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", App.init);
+  else App.init();
+}

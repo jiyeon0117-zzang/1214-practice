@@ -1,0 +1,124 @@
+/* ============================================================
+   인수분해 대결 – 모양
+   ============================================================ */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #1b2233; color: #2b2418; min-height: 100vh; }
+button { font-family: inherit; }
+
+.screen { display: none; }
+.screen.active { display: block; }
+
+/* ---------- 공통: 가운데 상자 ---------- */
+.center-box { max-width: 520px; margin: 6vh auto; padding: 28px 24px; background: #fffaf0; border: 3px solid #8a6d3b; border-radius: 18px; text-align: center; }
+.center-box h2 { margin: 0 0 16px; }
+.title { margin: 0 0 8px; font-size: 34px; }
+.sub { margin: 0 0 20px; line-height: 1.6; color: #5a4a30; }
+.big-btn { display: block; width: 100%; margin: 10px 0; padding: 16px; font-size: 20px; font-weight: bold; border: 3px solid #8a6d3b; background: #fff; border-radius: 14px; cursor: pointer; }
+.big-btn:hover:not(:disabled) { background: #fff3c4; }
+.big-btn:disabled { opacity: .45; cursor: default; }
+.big-btn small { display: block; font-size: 13px; font-weight: normal; color: #6b5a3e; margin-top: 3px; }
+.link-btn { margin-top: 12px; background: none; border: 0; color: #6b5a3e; font-size: 15px; cursor: pointer; text-decoration: underline; }
+.note { font-size: 14px; color: #8a4b00; min-height: 18px; margin: 6px 0; }
+
+.animal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.animal-grid button { font-size: 54px; padding: 12px 0; border: 3px solid #c9b38a; background: #fff; border-radius: 16px; cursor: pointer; }
+.animal-grid button:hover { border-color: #1565c0; background: #e3f2fd; }
+
+/* ---------- 대결: 위쪽 체력 ---------- */
+.top { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; gap: 10px; padding: 10px 16px; background: #24304a; color: #fff; }
+.name { font-weight: bold; font-size: 16px; margin-bottom: 3px; }
+.right .name, .right .streak { text-align: right; }
+.hp { height: 22px; background: #400; border: 2px solid #fff; border-radius: 4px; overflow: hidden; }
+.hp i { display: block; height: 100%; width: 100%; background: linear-gradient(#7CFC9A, #1faa59); transition: width .35s; }
+.right .hp { transform: scaleX(-1); }
+.streak { font-size: 13px; margin-top: 3px; }
+.dots span { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #ffca28; margin: 0 2px; vertical-align: middle; }
+.dots span.on { background: #ffca28; }
+.timer { font-size: 40px; font-weight: bold; text-align: center; color: #fff; text-shadow: 0 0 8px #4fc3f7; }
+.timer.low { color: #ff7043; }
+
+/* ---------- 대결: 경기장 ---------- */
+.arena { position: relative; height: 170px; background: linear-gradient(#87b8e8 0%, #cfe6f7 55%, #d9c48f 56%, #c4a96b 100%); overflow: hidden; }
+.fighter { position: absolute; bottom: 12px; transition: left .15s, right .15s; }
+.fighter.me { left: 22%; }
+.fighter.opp { right: 22%; }
+.fighter .body { display: inline-flex; align-items: center; justify-content: center; width: 112px; height: 112px; font-size: 72px; border-radius: 50%; background: rgba(255,255,255,.55); }
+.fighter.me .body { border: 6px solid #1e88e5; }
+.fighter.opp .body { border: 6px solid #e53935; transform: scaleX(-1); }
+.fighter.dash.me { left: 38%; }
+.fighter.dash.opp { right: 38%; }
+.fighter.hurt { animation: hurt .35s; }
+@keyframes hurt { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-10px) rotate(-6deg); } 75% { transform: translateX(10px) rotate(6deg); } }
+.pow { position: absolute; top: 18px; left: 50%; transform: translateX(-50%) scale(0); font-size: 40px; font-weight: 900; color: #fff; -webkit-text-stroke: 2px #c62828; transition: transform .15s; pointer-events: none; white-space: nowrap; }
+.pow.show { transform: translateX(-50%) scale(1); }
+.countdown { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); font-size: 64px; font-weight: 900; color: #fff; -webkit-text-stroke: 2px #1565c0; pointer-events: none; }
+.feed { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); background: #0008; color: #fff; font-size: 13px; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+.feed:empty { display: none; }
+
+/* ---------- 대결: 문제 + 연습장 ---------- */
+.main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; max-width: 1200px; margin: 0 auto; }
+.card { position: relative; background: #fffaf0; border: 2px solid #c9b38a; border-radius: 12px; padding: 12px; }
+.q { font-size: 17px; }
+.q b { font-size: 25px; white-space: nowrap; }
+.qno { float: right; font-size: 13px; color: #777; }
+.answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 23px; padding: 8px; background: #f7f0e0; border-radius: 10px; margin-top: 8px; min-height: 92px; }
+.slot { display: inline-flex; align-items: center; gap: 4px; }
+input.box { width: 52px; height: 44px; font-size: 21px; text-align: center; border: 2px solid #8a6d3b; border-radius: 8px; background: #fff; caret-color: transparent; }
+input.box:focus { outline: none; border-color: #1565c0; box-shadow: 0 0 0 3px #bbdefb; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; }
+.frac .bar { width: 58px; height: 3px; background: #2b2418; margin: 3px 0; }
+.frac input.box { height: 36px; font-size: 18px; }
+.toggle { display: inline-flex; flex-direction: column; gap: 3px; }
+.toggle button { font-size: 12px; padding: 3px 6px; border: 1px solid #8a6d3b; background: #fff; border-radius: 5px; cursor: pointer; }
+.toggle button.on { background: #8a6d3b; color: #fff; }
+.opts { margin-top: 6px; font-size: 15px; }
+.keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+.keys button { height: 46px; font-size: 20px; border: 2px solid #8a6d3b; background: #fff; border-radius: 9px; cursor: pointer; touch-action: manipulation; }
+.keys button:active { background: #f0e2c0; }
+.keys .wide { grid-column: span 2; font-size: 15px; }
+.keys .submit { grid-column: 6 / span 2; background: #c62828; color: #fff; border-color: #c62828; }
+.keys .submit:disabled { background: #bbb; border-color: #bbb; }
+.msg { margin-top: 6px; font-size: 15px; font-weight: bold; min-height: 40px; line-height: 1.4; }
+.stun { position: absolute; inset: 0; background: rgba(110,110,110,.75); border-radius: 10px; display: none; align-items: center; justify-content: center; flex-direction: column; color: #fff; font-size: 22px; font-weight: bold; text-align: center; padding: 10px; }
+.stun.show { display: flex; }
+.stun big { font-size: 54px; }
+.stun small { font-size: 16px; margin-top: 6px; }
+.padtools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; align-items: center; }
+.padtools button { padding: 5px 10px; font-size: 14px; border: 2px solid #8a6d3b; background: #fff; border-radius: 8px; cursor: pointer; }
+.padtools button.on { background: #8a6d3b; color: #fff; }
+canvas { width: 100%; height: 340px; background: #fff; border: 2px dashed #c9b38a; border-radius: 10px; touch-action: none; display: block;
+         background-image: linear-gradient(#eee 1px, transparent 1px); background-size: 100% 32px; }
+
+/* ---------- 결과 ---------- */
+.r-faces { font-size: 64px; margin: 6px 0 10px; }
+.r-stats { margin: 0 auto 12px; border-collapse: collapse; font-size: 17px; }
+.r-stats td { padding: 4px 12px; border-bottom: 1px solid #e5d9bd; }
+.r-stats td:last-child { font-weight: bold; text-align: right; }
+
+/* ---------- 방 (친구 대결) ---------- */
+.room-code { font-size: 64px; font-weight: 900; letter-spacing: 10px; color: #1565c0; margin: 8px 0; }
+.code-input { font-size: 40px; width: 220px; text-align: center; letter-spacing: 8px; border: 3px solid #8a6d3b; border-radius: 12px; padding: 6px; caret-color: transparent; }
+.code-keys { display: grid; grid-template-columns: repeat(3, 70px); gap: 8px; justify-content: center; margin: 12px 0; }
+.code-keys button { height: 54px; font-size: 22px; border: 2px solid #8a6d3b; background: #fff; border-radius: 10px; cursor: pointer; }
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width: 860px) {
+  .main { grid-template-columns: 1fr; }
+  canvas { height: 260px; }
+}
+@media (max-width: 520px) {
+  .top { grid-template-columns: 1fr 60px 1fr; padding: 8px; gap: 6px; }
+  .timer { font-size: 30px; }
+  .name { font-size: 14px; }
+  .arena { height: 130px; }
+  .fighter .body { width: 84px; height: 84px; font-size: 52px; }
+  .fighter.me { left: 8%; } .fighter.opp { right: 8%; }
+  .fighter.dash.me { left: 28%; } .fighter.dash.opp { right: 28%; }
+  .main { padding: 8px; }
+  .answer { font-size: 20px; gap: 6px; }
+  input.box { width: 46px; }
+  .keys { gap: 4px; }
+  .keys button { height: 48px; }
+  .center-box { margin: 3vh 10px; }
+}

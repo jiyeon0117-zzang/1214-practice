@@ -188,3 +188,16 @@ test("방 번호 4자리, 동물 6종", function () {
   eq(QQ.makeRoomCode(function () { return 0.99999; }), "9999");
   eq(QQ.ANIMALS, ["🐯", "🐻", "🦊", "🐰", "🐼", "🐸"]);
 });
+
+// ---------- Task 4: 결과 기록 (이미 결과가 난 문제는 무시) ----------
+test("recordResult: 현재 문제에만 한 번 기록", function () {
+  var results = [];
+  eq(QQ.recordResult(results, 0, { by: "p1", at: 1 }), true);
+  eq(QQ.recordResult(results, 0, { by: "p2", at: 2 }), false);        // 늦은 정답
+  eq(QQ.recordResult(results, 0, { by: "timeout", at: 3 }), false);   // 늦은 시간 초과
+  eq(QQ.recordResult(results, 2, { by: "p1", at: 4 }), false);        // 아직 아닌 문제
+  eq(results.length, 1); eq(results[0].by, "p1");
+});
+test("화면 코드는 테스트 페이지에서 시작하지 않음", function () {
+  ok(!document.getElementById("app"), "tests.html에는 #app이 없어야 함");
+});
