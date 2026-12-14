@@ -139,3 +139,52 @@ test("채점: 문구", function () {
   eq(QQ.MSG.checkDouble, "해가 하나뿐인지 확인해 보세요.");
   eq(QQ.MSG.slower, "상대가 조금 더 빨랐어요!");
 });
+
+// ---------- Task 3: 대결 규칙 · 순서 · 시간 · 컴퓨터 ----------
+function runResults(list) {
+  var s = QQ.newState(), last;
+  list.forEach(function (b) { last = QQ.applyResult(s, b); s = last.state; });
+  return { s: s, last: last };
+}
+test("공격 10, 3연속 발차기 20 후 연속 0", function () {
+  var r = runResults(["p1", "p1", "p1"]);
+  eq(r.s.hp.p2, 60); eq(r.s.streak.p1, 0); ok(r.last.kick, "발차기"); eq(r.last.dmg, 20);
+  eq(runResults(["p1", "p1", "p1", "p1"]).s.streak.p1, 1);
+});
+test("applyResult는 원래 state를 바꾸지 않음", function () {
+  var s = QQ.newState(); QQ.applyResult(s, "p1"); eq(s, QQ.newState());
+});
+test("상대가 맞히면 내 연속 0, 시간 초과면 둘 다 0", function () {
+  var r = runResults(["p1", "p1", "p2"]); eq(r.s.streak, { p1: 0, p2: 1 }); eq(r.s.hp.p1, 90);
+  eq(runResults(["p1", "p2", "timeout"]).s.streak, { p1: 0, p2: 0 });
+  eq(runResults(["timeout"]).last.dmg, 0);
+});
+test("체력은 0 아래로 안 내려가고 승자 판정", function () {
+  var r = runResults(["p1", "p1", "p1", "p1", "p1", "p1", "p1", "p1", "p1"]);
+  eq(r.s.hp.p2, 0); eq(QQ.winner(r.s), "p1"); eq(QQ.winner(QQ.newState()), null);
+});
+test("replay는 applyResult를 차례로 적용한 것과 같음", function () {
+  eq(QQ.replay([{ by: "p1", at: 0 }, { by: "timeout", at: 0 }, { by: "p2", at: 0 }]), runResults(["p1", "timeout", "p2"]).s);
+});
+test("makeOrder는 0..35를 한 번씩, problemAt은 다 쓰면 처음부터", function () {
+  var o = QQ.makeOrder(36, Math.random);
+  eq(o.slice().sort(function (a, b) { return a - b; }), Array.from({ length: 36 }, function (_, i) { return i; }));
+  eq(QQ.problemAt(o, 36), o[0]);
+});
+test("questionStart: 공격 뒤 3초, 시간 초과 뒤 5초", function () {
+  eq(QQ.questionStart(1000, [], 0), 1000);
+  eq(QQ.questionStart(1000, [{ by: "p1", at: 9000 }], 1), 12000);
+  eq(QQ.questionStart(1000, [{ by: "p1", at: 9000 }, { by: "timeout", at: 72000 }], 2), 77000);
+  eq(QQ.QUESTION_MS, 60000); eq(QQ.STUN_MS, 3000);
+});
+test("cpuPlan", function () {
+  var seq = function (a) { var i = 0; return function () { return a[i++]; }; };
+  eq(QQ.cpuPlan("normal", seq([0.5, 0.9])), { wrongAt: null, correctAt: 25000 });
+  eq(QQ.cpuPlan("easy", seq([0, 0.1])), { wrongAt: 30000, correctAt: 30000 + 3000 + 12000 });
+  eq(QQ.cpuPlan("hard", seq([1, 0.04])).wrongAt, 18750);
+});
+test("방 번호 4자리, 동물 6종", function () {
+  eq(QQ.makeRoomCode(function () { return 0; }), "1000");
+  eq(QQ.makeRoomCode(function () { return 0.99999; }), "9999");
+  eq(QQ.ANIMALS, ["🐯", "🐻", "🦊", "🐰", "🐼", "🐸"]);
+});

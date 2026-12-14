@@ -59,3 +59,63 @@ QQ.gradeAnswer = function (input, problem) {
   if (ans.length === 1 && vals.length === 2 && same(vals[0], vals[1])) return { result: "wrong", hint: "checkDouble" };
   return { result: "wrong" };
 };
+
+// ---- 대결 규칙 ----
+QQ.HP = 100; QQ.HIT = 10; QQ.KICK = 20; QQ.KICK_STREAK = 3;
+QQ.QUESTION_MS = 60000;   // 문제마다 제한 시간
+QQ.STUN_MS = 3000;        // 오답 멈춤
+QQ.AFTER_HIT_MS = 3000;   // 공격 뒤 다음 문제까지
+QQ.AFTER_TIMEOUT_MS = 5000; // 시간 초과 뒤(정답·해설 표시) 다음 문제까지
+QQ.ANIMALS = ["🐯", "🐻", "🦊", "🐰", "🐼", "🐸"];
+
+QQ.newState = function () { return { hp: { p1: QQ.HP, p2: QQ.HP }, streak: { p1: 0, p2: 0 } }; };
+
+// by: "p1" | "p2" | "timeout" → {state(새 객체), dmg, kick}
+QQ.applyResult = function (state, by) {
+  var s = { hp: { p1: state.hp.p1, p2: state.hp.p2 }, streak: { p1: state.streak.p1, p2: state.streak.p2 } };
+  if (by === "timeout") { s.streak.p1 = 0; s.streak.p2 = 0; return { state: s, dmg: 0, kick: false }; }
+  var other = by === "p1" ? "p2" : "p1";
+  s.streak[by]++; s.streak[other] = 0;
+  var kick = s.streak[by] >= QQ.KICK_STREAK, dmg = kick ? QQ.KICK : QQ.HIT;
+  if (kick) s.streak[by] = 0;
+  s.hp[other] = Math.max(0, s.hp[other] - dmg);
+  return { state: s, dmg: dmg, kick: kick };
+};
+
+QQ.replay = function (results) {
+  var s = QQ.newState();
+  results.forEach(function (r) { s = QQ.applyResult(s, r.by).state; });
+  return s;
+};
+
+QQ.winner = function (state) {
+  if (state.hp.p2 <= 0) return "p1";
+  if (state.hp.p1 <= 0) return "p2";
+  return null;
+};
+
+// ---- 문제 순서 ----
+QQ.makeOrder = function (n, rng) {
+  var o = [], i;
+  for (i = 0; i < n; i++) o.push(i);
+  for (i = n - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), t = o[i]; o[i] = o[j]; o[j] = t; }
+  return o;
+};
+QQ.problemAt = function (order, q) { return order[q % order.length]; };
+
+// ---- 시간 계산: 기기 안에서 초를 세지 않고, 시작 시각 기준으로 매번 계산 ----
+QQ.questionStart = function (startAt, results, q) {
+  if (q === 0) return startAt;
+  var prev = results[q - 1];
+  return prev.at + (prev.by === "timeout" ? QQ.AFTER_TIMEOUT_MS : QQ.AFTER_HIT_MS);
+};
+
+// ---- 컴퓨터 ----
+QQ.CPU = { easy: { base: 40, miss: 0.30 }, normal: { base: 25, miss: 0.15 }, hard: { base: 15, miss: 0.05 } };
+QQ.cpuPlan = function (level, rng) {
+  var c = QQ.CPU[level], t = c.base * (0.75 + 0.5 * rng()) * 1000;
+  if (rng() < c.miss) return { wrongAt: t, correctAt: t + QQ.STUN_MS + c.base * 300 };
+  return { wrongAt: null, correctAt: t };
+};
+
+QQ.makeRoomCode = function (rng) { return String(1000 + Math.floor(rng() * 9000)); };
