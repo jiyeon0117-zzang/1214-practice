@@ -95,3 +95,47 @@ test("checkProblem은 틀린 문제를 잡아냄", function () {
   ok(checkProblem({ 유형: "완전제곱식", 식: "x² − 6x + 9 = 0", 해: ["3", "3"], 풀이: "(x − 3)² = 0" }).length > 0, "중근을 두 번");
   ok(checkProblem({ 유형: "합차", 식: "4x² − 36 = 0", 해: ["3", "-6/2"], 풀이: "4(x + 3)(x − 3) = 0" }).length > 0, "기약분수 아님");
 });
+
+// ---------- Task 2: 채점 규칙 ----------
+var TP = { 유형: "계수", 식: "2x² + x − 3 = 0", 해: ["1", "-3/2"], 풀이: "(x − 1)(2x + 3) = 0" };
+var TD = { 유형: "완전제곱식", 식: "x² − 6x + 9 = 0", 해: ["3"], 풀이: "(x − 3)² = 0" };
+var TZ = { 유형: "공통인수", 식: "x² − 7x = 0", 해: ["0", "7"], 풀이: "x(x − 7) = 0" };
+function I(a) { return { mode: "int", a: a }; }
+function F(a, b) { return { mode: "frac", a: a, b: b }; }
+function G(single, slots, p) { return QQ.gradeAnswer({ single: single, slots: slots }, p); }
+
+test("parseRoot", function () {
+  eq(QQ.parseRoot("3"), { n: 3, d: 1 });
+  eq(QQ.parseRoot("-3/2"), { n: -3, d: 2 });
+});
+test("채점: 정답·순서 무관", function () {
+  eq(G(false, [I("1"), F("-3", "2")], TP).result, "correct");
+  eq(G(false, [F("-3", "2"), I("1")], TP).result, "correct");
+});
+test("채점: 오답", function () { eq(G(false, [I("1"), F("3", "2")], TP).result, "wrong"); });
+test("채점: 빈 칸·부호만", function () {
+  eq(G(false, [I(""), I("1")], TP).result, "blank");
+  eq(G(false, [I("-"), I("1")], TP).result, "blank");
+  eq(G(false, [F("-3", ""), I("1")], TP).result, "blank");
+});
+test("채점: 기약분수 아님(멈춤 없음)", function () {
+  eq(G(false, [I("1"), F("-6", "4")], TP).result, "notReduced");
+  eq(G(false, [I("1"), F("3", "-2")], TP).result, "notReduced");
+  eq(G(false, [F("2", "2"), F("-3", "2")], TP).result, "notReduced");
+  eq(G(false, [F("1", "1"), F("-3", "2")], TP).result, "notReduced");
+  eq(G(false, [I("1"), F("-3", "0")], TP).result, "notReduced");
+});
+test("채점: 중근", function () {
+  eq(G(true, [I("3")], TD).result, "correct");
+  var r = G(false, [I("3"), I("3")], TD); eq(r.result, "wrong"); eq(r.hint, "checkDouble");
+  eq(G(true, [I("1")], TP).result, "wrong");
+});
+test("채점: -0, 007", function () {
+  eq(G(false, [I("-0"), I("007")], TZ).result, "correct");
+});
+test("채점: 문구", function () {
+  eq(QQ.MSG.blank, "빈 칸이 있어요.");
+  eq(QQ.MSG.notReduced, "기약분수로 입력해 주세요.");
+  eq(QQ.MSG.checkDouble, "해가 하나뿐인지 확인해 보세요.");
+  eq(QQ.MSG.slower, "상대가 조금 더 빨랐어요!");
+});
