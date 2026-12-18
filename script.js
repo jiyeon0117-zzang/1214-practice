@@ -133,6 +133,39 @@ QQ.formatAnswer = function (problem) {
   return xs.length === 1 ? xs[0] + " (중근)" : xs.join(" 또는 ");
 };
 
+// ---- 시트 수합용 ----
+// 학생이 낸 답을 글로: "x = 2, x = −3" / "x = −6/4" / "x = 3 (중근)"
+QQ.studentAnswer = function (read) {
+  function one(s) { var v = s.mode === "int" ? s.a : s.a + "/" + s.b; return "x = " + v.replace("-", "−"); }
+  return read.single ? one(read.slots[0]) + " (중근)" : one(read.slots[0]) + ", " + one(read.slots[1]);
+};
+// 시트에 보낼 한 줄 (키는 Code.gs의 FIELDS와 같음). 빈칸 제출이면 null
+QQ.sheetRow = function (who, mode, index, problem, read, grade) {
+  var result = { correct: "O", wrong: "X", notReduced: "약분 안 함" }[grade.result];
+  if (!result) return null;
+  return { class: who.cls, number: who.num, mode: mode, pno: index + 1, type: problem.유형, eq: problem.식,
+           answer: QQ.studentAnswer(read), result: result };
+};
+QQ.modeLabel = function (mode, level) {
+  return mode === "cpu" ? "컴퓨터(" + ({ easy: "쉬움", normal: "보통", hard: "어려움" }[level] || "") + ")" : "친구";
+};
+QQ.whoOk = function (who) { return /^[1-9][0-9]?$/.test(who.cls) && /^[1-9][0-9]?$/.test(who.num); };
+
+// ------------------------------------------------------------
+// 시트로 보내기 — [공격!]을 누를 때마다 한 줄 (게임은 기다리지 않음)
+// ------------------------------------------------------------
+// 선생님이 받은 웹 앱 주소(끝이 /exec)를 여기에 넣는다
+const SUBMIT_URL = 'https://script.google.com/macros/s/AKfycbwP8RJ7pgDaaxxBYcz_yJDsnoOcoUo9dFR2ZQjS84sUNPVHgEWbBjofgNR4CrSwZ3tnKw/exec';
+
+var Sheet = {
+  send: function (row) {
+    if (!row || !/^https:\/\/script\.google\.com\/.+\/exec$/.test(SUBMIT_URL)) return;
+    var body = new URLSearchParams();
+    Object.keys(row).forEach(function (k) { body.append(k, row[k]); });
+    fetch(SUBMIT_URL, { method: "POST", mode: "no-cors", body: body }).catch(function () {});   // 실패해도 게임은 계속
+  }
+};
+
 // ------------------------------------------------------------
 // 2) 입력칸 · 숫자판
 // ------------------------------------------------------------
@@ -257,7 +290,7 @@ var Screens = {
   is: function (name) { return this.cur === name; }
 };
 
-var App = { mode: "cpu", animal: null, level: "normal", oppAnimal: null, ctrl: null };
+var App = { mode: "cpu", animal: null, level: "normal", oppAnimal: null, ctrl: null, who: { cls: "", num: "" } };
 
 App.home = function () {
   Duel.stop();
@@ -357,8 +390,9 @@ var Duel = {
 
   submit: function () {
     if (!this.canType() || this.claiming) return;
-    var q = this.curQ, g = QQ.gradeAnswer(Input.read(), this.problem(q));
+    var q = this.curQ, read = Input.read(), g = QQ.gradeAnswer(read, this.problem(q));
     if (g.result === "blank") { this.setMsg(QQ.MSG.blank, "#b26a00"); return; }
+    Sheet.send(QQ.sheetRow(App.who, QQ.modeLabel(App.mode, App.level), QQ.problemAt(this.ctrl.order, q), this.problem(q), read, g));
     if (g.result === "notReduced") { this.setMsg(QQ.MSG.notReduced + " (멈춤 없음)", "#b26a00"); return; }
     if (g.result === "wrong") {
       this.stunUntil = this.ctrl.now() + QQ.STUN_MS;
@@ -517,6 +551,21 @@ App.init = function () {
     };
     grid.appendChild(b);
   });
+  // 반·번호: 둘 다 적어야 대결 버튼이 눌림. 이 기기에 기억해 둠
+  var cls = byId("who-cls"), num = byId("who-num"), startBox = byId("screen-start").querySelector(".center-box");
+  try { var saved = JSON.parse(localStorage.getItem("qq-who") || "{}"); cls.value = saved.cls || ""; num.value = saved.num || ""; } catch (e) {}
+  function whoChanged() {
+    cls.value = cls.value.replace(/\D/g, ""); num.value = num.value.replace(/\D/g, "");
+    App.who = { cls: cls.value, num: num.value };
+    var ok = QQ.whoOk(App.who);
+    startBox.classList.toggle("need-who", !ok);
+    byId("who-note").textContent = ok ? "" : "반과 번호를 적어야 시작할 수 있어요.";
+    try { localStorage.setItem("qq-who", JSON.stringify(App.who)); } catch (e) {}
+  }
+  cls.oninput = whoChanged; num.oninput = whoChanged; whoChanged();
+  startBox.addEventListener("click", function (e) {   // 반·번호가 없으면 대결 버튼을 막음
+    if (e.target.closest(".big-btn") && !QQ.whoOk(App.who)) { e.stopPropagation(); e.preventDefault(); (cls.value ? num : cls).focus(); }
+  }, true);
   byId("btn-cpu").onclick = function () { App.mode = "cpu"; Screens.show("animal"); };
   var on = byId("btn-online");
   on.disabled = true; on.textContent = "👥 친구와 대결 (준비 중)";

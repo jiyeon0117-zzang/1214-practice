@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미리보기 08 — 반·번호 입력과 시트 모습</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  .wrap { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; padding: 20px; }
+  .col { width: 460px; max-width: 96vw; }
+  .label { text-align: center; color: #ffc23d; font-weight: 700; margin: 0 0 6px; }
+  .col .center-box { margin: 0 auto; }
+  /* 새로 생기는 반·번호 칸 */
+  .who { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 18px; color: #c7d3ee; }
+  .who input { width: 64px; height: 42px; font-size: 20px; text-align: center; color: #0b0f19; background: #f3f6ff;
+               border: 2px solid #5a6b8c; border-radius: 4px; }
+  .who input:focus { outline: none; border-color: var(--me); box-shadow: 0 0 0 3px rgba(53,214,255,.45); }
+  .who-note { margin: 0 0 4px; font-size: 14px; color: #ffc23d; min-height: 1.2em; }
+  /* 시트 미리보기 */
+  .sheet { background: #fff; color: #222; font: 13px/1.4 Arial, "Malgun Gothic", sans-serif; border: 1px solid #ccc; margin: 0 auto 18px; max-width: 980px; overflow-x: auto; }
+  .sheet table { border-collapse: collapse; width: 100%; }
+  .sheet th, .sheet td { border: 1px solid #e0e0e0; padding: 4px 8px; white-space: nowrap; }
+  .sheet th { background: #f1f3f4; }
+  .sheet .x { color: #c62828; font-weight: 700; } .sheet .o { color: #2e7d32; font-weight: 700; }
+  .tabs { background: #f1f3f4; padding: 4px 8px; font-size: 13px; color: #555; }
+  .tabs b { background: #fff; padding: 2px 10px; border: 1px solid #ccc; border-top: 2px solid #1a73e8; margin-right: 4px; }
+  .tabs span { padding: 2px 10px; margin-right: 4px; }
+  h2.part { text-align: center; color: #e8eefc; margin: 30px 0 10px; }
+</style>
+</head>
+<body>
+<h2 class="part">① 시작 화면 — 반·번호를 꼭 적어야 대결 버튼이 켜져요</h2>
+<div class="wrap">
+  <div class="col">
+    <p class="label">처음 열었을 때 (비어 있음)</p>
+    <div class="center-box">
+      <p class="kicker">QUADRATIC ARENA</p>
+      <h1 class="title">인수분해 대결</h1>
+      <p class="sub">이차방정식을 먼저 풀면 상대를 공격해요!<br>3번 연속으로 먼저 맞히면 <b>궁극기(2배)</b>!</p>
+      <div class="who"><input inputmode="numeric" maxlength="2" placeholder="">반 <input inputmode="numeric" maxlength="2" placeholder="">번</div>
+      <p class="who-note">반과 번호를 적어야 시작할 수 있어요.</p>
+      <button class="big-btn" disabled>🤖 컴퓨터와 대결</button>
+      <button class="big-btn" disabled>👥 친구와 대결</button>
+    </div>
+  </div>
+  <div class="col">
+    <p class="label">적은 뒤 (다음에 열어도 기억됨)</p>
+    <div class="center-box">
+      <p class="kicker">QUADRATIC ARENA</p>
+      <h1 class="title">인수분해 대결</h1>
+      <p class="sub">이차방정식을 먼저 풀면 상대를 공격해요!<br>3번 연속으로 먼저 맞히면 <b>궁극기(2배)</b>!</p>
+      <div class="who"><input value="3">반 <input value="12">번</div>
+      <p class="who-note"></p>
+      <button class="big-btn">🤖 컴퓨터와 대결</button>
+      <button class="big-btn">👥 친구와 대결</button>
+    </div>
+  </div>
+</div>
+
+<h2 class="part">② 선생님 시트 — '응답' 탭 ([공격!] 한 번 = 한 줄)</h2>
+<div class="sheet">
+  <table>
+    <tr><th>제출 시각</th><th>반</th><th>번호</th><th>대결 종류</th><th>문제 번호</th><th>유형</th><th>문제</th><th>학생 답</th><th>결과</th></tr>
+    <tr><td>12/19 10:31:05</td><td>3</td><td>12</td><td>컴퓨터(보통)</td><td>17</td><td>합곱</td><td>x² − 5x + 6 = 0</td><td>x = 2, x = −3</td><td class="x">X</td></tr>
+    <tr><td>12/19 10:31:14</td><td>3</td><td>12</td><td>컴퓨터(보통)</td><td>17</td><td>합곱</td><td>x² − 5x + 6 = 0</td><td>x = 2, x = 3</td><td class="o">O</td></tr>
+    <tr><td>12/19 10:31:40</td><td>3</td><td>12</td><td>컴퓨터(보통)</td><td>29</td><td>계수</td><td>2x² + x − 3 = 0</td><td>x = 1, x = −6/4</td><td class="x">약분 안 함</td></tr>
+    <tr><td>12/19 10:31:52</td><td>3</td><td>7</td><td>친구</td><td>9</td><td>완전제곱식</td><td>x² − 6x + 9 = 0</td><td>x = 3, x = −3</td><td class="x">X</td></tr>
+  </table>
+  <div class="tabs"><b>응답</b><span>학생별</span><span>문제별</span></div>
+</div>
+
+<h2 class="part">③ 저절로 계산되는 요약 탭</h2>
+<div class="wrap">
+  <div class="sheet" style="width:440px">
+    <table>
+      <tr><th>반</th><th>번호</th><th>제출 수</th><th>오답 수</th><th>정답률</th></tr>
+      <tr><td>3</td><td>7</td><td>14</td><td class="x">6</td><td>57%</td></tr>
+      <tr><td>3</td><td>12</td><td>11</td><td class="x">2</td><td>82%</td></tr>
+    </table>
+    <div class="tabs"><span>응답</span><b>학생별</b><span>문제별</span></div>
+  </div>
+  <div class="sheet" style="width:480px">
+    <table>
+      <tr><th>문제 번호</th><th>유형</th><th>제출 수</th><th>오답 수</th><th>정답률</th></tr>
+      <tr><td>9</td><td>완전제곱식</td><td>8</td><td class="x">5</td><td>38%</td></tr>
+      <tr><td>17</td><td>합곱</td><td>12</td><td class="x">3</td><td>75%</td></tr>
+    </table>
+    <div class="tabs"><span>응답</span><span>학생별</span><b>문제별</b></div>
+  </div>
+</div>
+<p style="text-align:center;color:#8fa3c7;margin-bottom:40px">※ 오답 수 = X + 약분 안 함. 표의 숫자는 예시입니다.</p>
+</body>
+</html>

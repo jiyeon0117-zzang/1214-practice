@@ -399,3 +399,31 @@ test("방 번호가 겹치면 다른 번호", async function () {
   await net.set("rooms/1000", { createdAt: net.now(), round: 1 });
   var code = await Online.createRoom("🐯"); ok(code !== "1000", "다른 번호: " + code);
 });
+
+// ---------------- 시트 수합 ----------------
+test("시트: 학생 답을 글로 바꿈 (정수·분수·중근)", function () {
+  eq(QQ.studentAnswer({ single: false, slots: [{ mode: "int", a: "2" }, { mode: "int", a: "-3" }] }), "x = 2, x = −3");
+  eq(QQ.studentAnswer({ single: false, slots: [{ mode: "int", a: "1" }, { mode: "frac", a: "-6", b: "4" }] }), "x = 1, x = −6/4");
+  eq(QQ.studentAnswer({ single: true, slots: [{ mode: "int", a: "3" }, { mode: "int", a: "" }] }), "x = 3 (중근)");
+});
+test("시트: 한 줄 만들기 — 결과 O / X / 약분 안 함, 빈칸은 안 보냄", function () {
+  var p = { 유형: "합곱", 식: "x² − x − 6 = 0", 해: ["3", "-2"] };
+  var read = { single: false, slots: [{ mode: "int", a: "3" }, { mode: "int", a: "-2" }] };
+  var who = { cls: "3", num: "12" };
+  eq(QQ.sheetRow(who, "컴퓨터(보통)", 12, p, read, { result: "correct" }),
+     { class: "3", number: "12", mode: "컴퓨터(보통)", pno: 13, type: "합곱", eq: "x² − x − 6 = 0", answer: "x = 3, x = −2", result: "O" });
+  eq(QQ.sheetRow(who, "친구", 0, p, read, { result: "wrong" }).result, "X");
+  eq(QQ.sheetRow(who, "친구", 0, p, read, { result: "notReduced" }).result, "약분 안 함");
+  eq(QQ.sheetRow(who, "친구", 0, p, read, { result: "blank" }), null);
+});
+test("시트: 대결 종류 글자", function () {
+  eq(QQ.modeLabel("cpu", "easy"), "컴퓨터(쉬움)");
+  eq(QQ.modeLabel("cpu", "hard"), "컴퓨터(어려움)");
+  eq(QQ.modeLabel("online"), "친구");
+});
+test("시트: 반·번호 확인 (1~2자리 숫자)", function () {
+  ok(QQ.whoOk({ cls: "3", num: "12" }));
+  ok(!QQ.whoOk({ cls: "", num: "12" }));
+  ok(!QQ.whoOk({ cls: "3", num: "가" }));
+  ok(!QQ.whoOk({ cls: "0", num: "5" }));
+});
