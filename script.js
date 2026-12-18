@@ -284,15 +284,14 @@ var Duel = {
     this.ctrl = ctrl; this.results = []; this.shown = 0; this.state = QQ.newState();
     this.curQ = -1; this.stunUntil = 0; this.claiming = false; this.ended = false; this.timeoutAsked = {}; this.tried = {};
     var me = ctrl.myRole, opp = this.opp();
-    byId("body0").textContent = ctrl.animals[me];
-    byId("body1").textContent = ctrl.animals[opp];
-    byId("name0").textContent = "🔵 나";
-    byId("name1").textContent = (App.mode === "cpu" ? "컴퓨터" : "상대") + " 🔴";
+    byId("name0").innerHTML = heroName(ctrl.animals[me]) + " <small>나</small>";
+    byId("name1").innerHTML = "<small>" + (App.mode === "cpu" ? "컴퓨터" : "상대") + "</small> " + heroName(ctrl.animals[opp]);
     byId("eq").textContent = ""; byId("qno").textContent = "";
     this.setMsg("", "#000"); this.feed("");
     byId("stun").classList.remove("show");
     Input.reset();
     Screens.show("duel");
+    Arena.setup(ctrl.animals[me], ctrl.animals[opp]);
     Pad.size(); Pad.clear();
     this.draw();
     var self = this;
@@ -304,11 +303,14 @@ var Duel = {
     if (this.tickT) clearInterval(this.tickT);
     this.tickT = null;
     if (this.ctrl && this.ctrl.stop) this.ctrl.stop();
+    if (window.Arena) Arena.stop();
   },
 
   opp: function () { return this.ctrl.myRole === "p1" ? "p2" : "p1"; },
   problem: function (q) { return PROBLEMS[QQ.problemAt(this.ctrl.order, q)]; },
-  setMsg: function (html, color) { var m = byId("msg"); m.style.color = color; m.innerHTML = html; },
+  // 어두운 화면에서 잘 보이는 색으로 바꿔 씀
+  MSG_COLOR: { "#2e7d32": "#4dff9a", "#c62828": "#ff6b81", "#b26a00": "#ffc23d", "#555": "#c7d3ee", "#000": "#e8eefc" },
+  setMsg: function (html, color) { var m = byId("msg"); m.style.color = this.MSG_COLOR[color] || color; m.innerHTML = html; },
   feed: function (t) { byId("feed").textContent = t; },
 
   // 지금 입력할 수 있는지: 문제가 시작됐고, 결과가 아직 없고, 멈춤 중이 아님
@@ -397,7 +399,7 @@ var Duel = {
     if (w && !this.ended) {
       this.ended = true;
       var self = this, st = this.state, rs = this.results.slice();
-      setTimeout(function () { self.stop(); self.ctrl.onEnd(st, rs); }, 1300);
+      setTimeout(function () { self.stop(); self.ctrl.onEnd(st, rs); }, 2800);   // K.O. 연출을 보여 준 뒤 결과 화면
     }
   },
 
@@ -410,25 +412,24 @@ var Duel = {
       return;
     }
     var prev = QQ.replay(this.results.slice(0, q)), res = QQ.applyResult(prev, r.by);
-    var mine = r.by === me;
-    var fa = byId(mine ? "f0" : "f1"), fd = byId(mine ? "f1" : "f0"), pow = byId("pow");
-    fa.classList.add("dash");
-    setTimeout(function () { fd.classList.add("hurt"); pow.textContent = res.kick ? "발차기!! −" + res.dmg : "퍽! −" + res.dmg; pow.classList.add("show"); }, 150);
-    setTimeout(function () { fa.classList.remove("dash"); fd.classList.remove("hurt"); pow.classList.remove("show"); }, 950);
+    var mine = r.by === me, ko = res.state.hp[mine ? this.opp() : me] <= 0;
+    Arena.attack(mine ? 0 : 1, res.kick, res.dmg, ko);
     var who = mine ? "내가" : (App.mode === "cpu" ? "컴퓨터가" : "상대가");
-    this.feed(who + " 먼저 맞혔다!" + (res.kick ? " 3연속 발차기!" : ""));
-    if (mine) this.setMsg("정답! 먼저 맞혔어요!" + (res.kick ? " 발차기!!" : ""), "#2e7d32");
+    this.feed(who + " 먼저 맞혔다!" + (res.kick ? " 3연속 궁극기!" : ""));
+    if (mine) this.setMsg("정답! 먼저 맞혔어요!" + (res.kick ? " 궁극기 발동!" : ""), "#2e7d32");
     else if (!this.claiming) this.setMsg((this.tried[q] ? QQ.MSG.slower : (App.mode === "cpu" ? "컴퓨터가" : "상대가") + " 먼저 맞혔어요.") + "<br>" + this.answerHtml(q), "#c62828");
   },
 
   draw: function () {
     var me = this.ctrl.myRole, opp = this.opp(), s = this.state;
+    // 체력: 10칸(한 칸 = 10) / 궁극기 게이지: 연속 정답 0~2 → 0·33·67%
     [[me, 0], [opp, 1]].forEach(function (x) {
-      byId("hp" + x[1]).style.width = s.hp[x[0]] + "%";
-      byId("hpt" + x[1]).textContent = s.hp[x[0]];
-      var dots = "";
-      for (var i = 0; i < QQ.KICK_STREAK; i++) dots += '<span class="' + (i < s.streak[x[0]] ? "on" : "") + '"></span>';
-      byId("dots" + x[1]).innerHTML = dots;
+      var segs = "";
+      for (var i = 0; i < 10; i++) segs += '<i class="' + (i < s.hp[x[0]] / 10 ? "on" : "") + '"></i>';
+      byId("seg" + x[1]).innerHTML = segs;
+      var pct = Math.round(s.streak[x[0]] / QQ.KICK_STREAK * 100), ring = byId("ring" + x[1]);
+      ring.style.setProperty("--p", pct); byId("ringt" + x[1]).textContent = pct + "%";
+      ring.classList.toggle("ready", s.streak[x[0]] === QQ.KICK_STREAK - 1);
     });
   }
 };
@@ -436,8 +437,10 @@ var Duel = {
 // 결과 화면
 App.showResult = function (state, results) {
   var me = App.ctrl.myRole, win = QQ.winner(state) === me;
-  byId("r-title").textContent = win ? "🏆 승리!" : "😵 패배…";
-  byId("r-faces").textContent = App.ctrl.animals[me] + " vs " + App.ctrl.animals[me === "p1" ? "p2" : "p1"];
+  var title = byId("r-title");
+  title.textContent = win ? "VICTORY · 승리" : "DEFEAT · 패배";
+  title.className = win ? "win" : "lose";
+  App.faces(App.ctrl.animals[me], App.ctrl.animals[me === "p1" ? "p2" : "p1"]);
   var first = 0, kicks = 0, s = QQ.newState();
   results.forEach(function (r) {
     var res = QQ.applyResult(s, r.by); s = res.state;
@@ -445,11 +448,21 @@ App.showResult = function (state, results) {
   });
   byId("r-stats").innerHTML =
     "<tr><td>내가 먼저 맞힌 문제</td><td>" + first + "개</td></tr>" +
-    "<tr><td>발차기</td><td>" + kicks + "번</td></tr>" +
+    "<tr><td>궁극기(3연속)</td><td>" + kicks + "번</td></tr>" +
     "<tr><td>나온 문제(시간 초과 포함)</td><td>" + results.length + "개</td></tr>";
   byId("r-note").textContent = "";
   byId("btn-again").disabled = false;
   Screens.show("result");
+};
+
+// 결과 화면의 두 영웅 그림
+App.faces = function (meKey, oppKey) {
+  var box = byId("r-faces");
+  box.innerHTML = '<figure class="mine"><svg></svg><figcaption>' + heroName(meKey) + '</figcaption></figure>VS' +
+                  '<figure class="theirs"><svg></svg><figcaption>' + heroName(oppKey) + '</figcaption></figure>';
+  var svgs = box.querySelectorAll("svg");
+  heroPortrait(svgs[0], meKey, FIG.TEAM[0]);
+  heroPortrait(svgs[1], oppKey, FIG.TEAM[1]);
 };
 
 // ------------------------------------------------------------
@@ -490,8 +503,13 @@ App.startCpuMatch = function () {
 App.init = function () {
   Input.init(); Pad.init();
   var grid = byId("animal-grid");
+  Arena.mount({ svg: byId("scene"), banner: byId("banner"), bannerB: byId("bannerB"), bannerS: byId("bannerS"),
+                flash: byId("flash"), ko: byId("ko"), koText: byId("koText") });
   QQ.ANIMALS.forEach(function (a) {
-    var b = document.createElement("button"); b.textContent = a;
+    var h = HEROES[a], b = document.createElement("button");
+    b.className = "hero-card"; b.style.setProperty("--acc", h.acc);
+    b.innerHTML = "<svg></svg><b>" + h.name + "</b><small>" + h.role + "</small>";
+    heroPortrait(b.querySelector("svg"), a, FIG.TEAM[0]);
     b.onclick = function () {
       App.animal = a;
       if (App.mode === "cpu") Screens.show("level");
@@ -510,11 +528,15 @@ App.init = function () {
   });
   byId("btn-again").onclick = function () { if (App.mode === "cpu") App.startCpuMatch(); else if (App.onRematch) App.onRematch(); };
   byId("btn-home").onclick = function () { App.home(); };
+  // 그만두기: 확인 창을 띄운 뒤 처음 화면으로 (대결 시간은 계속 흘러요)
+  var modal = byId("quit-modal");
   byId("btn-quit").onclick = function () {
-    var msg = App.mode === "cpu" ? "대결을 그만둘까요?\n지금까지의 대결은 기록되지 않아요."
-                                 : "대결을 그만둘까요?\n상대에게도 대결이 끝나요.";
-    if (window.confirm(msg)) App.home();
+    byId("quit-text").textContent = App.mode === "cpu" ? "지금까지의 대결은 기록되지 않아요."
+                                                       : "상대에게도 대결이 끝나요.";
+    modal.classList.add("on");
   };
+  byId("quit-no").onclick = function () { modal.classList.remove("on"); };
+  byId("quit-yes").onclick = function () { modal.classList.remove("on"); App.home(); };
   Screens.show("start");
 };
 

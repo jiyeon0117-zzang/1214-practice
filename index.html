@@ -13,18 +13,19 @@
   <!-- 시작 화면 -->
   <section class="screen" id="screen-start">
     <div class="center-box">
-      <h1 class="title">⚔️ 인수분해 대결</h1>
-      <p class="sub">이차방정식을 먼저 풀면 상대를 칠 수 있어요!<br>3번 연속으로 먼저 맞히면 발차기(2배)!</p>
+      <p class="kicker">QUADRATIC ARENA</p>
+      <h1 class="title">인수분해 대결</h1>
+      <p class="sub">이차방정식을 먼저 풀면 상대를 공격해요!<br>3번 연속으로 먼저 맞히면 <b>궁극기(2배)</b>!</p>
       <button class="big-btn" id="btn-cpu">🤖 컴퓨터와 대결</button>
       <button class="big-btn" id="btn-online">👥 친구와 대결</button>
       <p class="note" id="online-note"></p>
     </div>
   </section>
 
-  <!-- 동물 고르기 -->
+  <!-- 영웅 고르기 -->
   <section class="screen" id="screen-animal">
-    <div class="center-box">
-      <h2>캐릭터를 고르세요</h2>
+    <div class="center-box wide">
+      <h2>영웅 선택</h2>
       <div class="animal-grid" id="animal-grid"></div>
       <button class="link-btn" data-go="start">← 처음으로</button>
     </div>
@@ -34,39 +35,44 @@
   <section class="screen" id="screen-level">
     <div class="center-box">
       <h2>컴퓨터 난이도</h2>
-      <button class="big-btn level" data-level="easy">쉬움 <small>컴퓨터가 약 40초 만에 풀어요</small></button>
-      <button class="big-btn level" data-level="normal">보통 <small>컴퓨터가 약 25초 만에 풀어요</small></button>
-      <button class="big-btn level" data-level="hard">어려움 <small>컴퓨터가 약 15초 만에 풀어요</small></button>
-      <button class="link-btn" data-go="animal">← 캐릭터 다시 고르기</button>
+      <div class="levels">
+        <button class="lv level e" data-level="easy">쉬움<i>▮▯▯</i></button>
+        <button class="lv level n" data-level="normal">보통<i>▮▮▯</i></button>
+        <button class="lv level h" data-level="hard">어려움<i>▮▮▮</i></button>
+      </div>
+      <button class="link-btn" data-go="animal">← 영웅 다시 고르기</button>
     </div>
   </section>
 
-  <!-- 친구 대결 방 (6단계에서 채움) -->
+  <!-- 친구 대결 방 -->
   <section class="screen" id="screen-room">
     <div class="center-box" id="room-box"></div>
   </section>
 
   <!-- 대결 화면 -->
   <section class="screen" id="screen-duel">
-    <button class="quit-btn" id="btn-quit">⏸ 그만두기</button>
-    <div class="top">
-      <div class="side left">
-        <div class="name" id="name0">🔵 나</div>
-        <div class="hp"><i id="hp0"></i></div>
-        <div class="streak">연속 <span class="dots" id="dots0"></span> <small id="hpt0">100</small></div>
-      </div>
+    <div class="hud">
+      <button class="quit-btn" id="btn-quit">⏸ 그만두기</button>
+      <div class="side left"><div class="plate">
+        <div class="hname" id="name0"></div>
+        <div class="segs" id="seg0"></div>
+        <div class="ult"><div class="ring" id="ring0" style="--c:var(--me)"><span id="ringt0">0%</span></div>궁극기</div>
+      </div></div>
       <div class="timer" id="timer">60</div>
-      <div class="side right">
-        <div class="name" id="name1">상대 🔴</div>
-        <div class="hp"><i id="hp1"></i></div>
-        <div class="streak"><small id="hpt1">100</small> <span class="dots" id="dots1"></span> 연속</div>
-      </div>
+      <div class="side right"><div class="plate">
+        <div class="hname" id="name1"></div>
+        <div class="segs" id="seg1"></div>
+        <div class="ult">궁극기<div class="ring" id="ring1" style="--c:var(--en)"><span id="ringt1">0%</span></div></div>
+      </div></div>
     </div>
 
-    <div class="arena">
-      <div class="fighter me" id="f0"><span class="body" id="body0"></span></div>
-      <div class="fighter opp" id="f1"><span class="body" id="body1"></span></div>
-      <div class="pow" id="pow"></div>
+    <div class="arena" id="arena">
+      <div class="pillar" style="left:6%"></div><div class="pillar short" style="left:28%"></div>
+      <div class="pillar short" style="right:28%"></div><div class="pillar" style="right:6%"></div>
+      <svg id="scene" viewBox="0 0 800 300" preserveAspectRatio="xMidYMax meet"></svg>
+      <div class="banner" id="banner"><b id="bannerB"></b><span id="bannerS"></span></div>
+      <div class="flash" id="flash"></div>
+      <div class="ko" id="ko"><div><b>K.O.</b><span id="koText"></span></div></div>
       <div class="countdown" id="countdown"></div>
       <div class="feed" id="feed"></div>
     </div>
@@ -84,7 +90,7 @@
           <button data-act="minus">−</button><button data-act="back">⌫</button>
           <button>6</button><button>7</button><button>8</button><button>9</button><button>0</button>
           <button class="wide" data-act="next">다음 칸 ▶</button>
-          <button class="wide submit" data-act="submit" id="submit">공격! (제출)</button>
+          <button class="wide submit" data-act="submit" id="submit">공격!</button>
         </div>
         <div class="msg" id="msg"></div>
         <div class="stun" id="stun"><span>틀렸어요! 잠깐 멈춤</span><big id="stunN">3</big><small id="stunHint"></small></div>
@@ -95,6 +101,16 @@
         </div>
         <canvas id="pad"></canvas>
       </section>
+    </div>
+
+    <!-- 그만두기 확인 창 -->
+    <div class="modal" id="quit-modal">
+      <div class="modal-box">
+        <h3>대결을 그만둘까요?</h3>
+        <p id="quit-text"></p>
+        <button id="quit-no">계속하기</button>
+        <button class="yes" id="quit-yes">그만두기</button>
+      </div>
     </div>
   </section>
 
@@ -114,6 +130,7 @@
 
 <script src="problems.js"></script>
 <script src="firebase-config.js"></script>
+<script src="fighter.js"></script>
 <script src="script.js"></script>
 <script src="online.js"></script>
 </body>

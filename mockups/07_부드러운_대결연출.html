@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[미리보기] 부드러운 격투 동작</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #070b14; color: #e8eefc; }
+  header { padding: 10px 16px; background: #0e1524; border-bottom: 1px solid #23304a; }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: 1px; }
+  header p { margin: 3px 0 0; font-size: 13px; color: #8fa3c7; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 14px; }
+  :root { --me: #35d6ff; --en: #ff4d6a; }
+
+  /* ---------- HUD ---------- */
+  .hud { display: grid; grid-template-columns: 1fr 92px 1fr; gap: 10px; align-items: center; }
+  .plate { background: linear-gradient(180deg, #121b2e, #0c1322); border: 1px solid #23304a; padding: 8px 12px 10px; }
+  .left .plate { clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); border-left: 4px solid var(--me); }
+  .right .plate { clip-path: polygon(0 0, 100% 0, 100% 100%, 6% 100%); border-right: 4px solid var(--en); text-align: right; }
+  .hname { font-weight: 900; font-size: 15px; letter-spacing: 1px; display: flex; gap: 8px; align-items: center; }
+  .right .hname { justify-content: flex-end; }
+  .hname small { font-size: 11px; font-weight: bold; padding: 1px 6px; border: 1px solid currentColor; opacity: .8; }
+  .left .hname { color: var(--me); } .right .hname { color: var(--en); }
+  .segs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 6px; transform: skewX(-18deg); }
+  .right .segs { transform: skewX(18deg); direction: rtl; }
+  .segs i { height: 14px; background: #1d2740; transition: background .25s, box-shadow .25s; }
+  .left .segs i.on { background: var(--me); box-shadow: 0 0 8px var(--me); }
+  .right .segs i.on { background: var(--en); box-shadow: 0 0 8px var(--en); }
+  .ult { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: #8fa3c7; }
+  .right .ult { justify-content: flex-end; }
+  .ring { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #fff;
+          background: conic-gradient(var(--c) calc(var(--p) * 1%), #1d2740 0); }
+  .ring span { width: 22px; height: 22px; border-radius: 50%; background: #0c1322; display: grid; place-items: center; }
+  .ring.ready { animation: ready .6s infinite alternate; }
+  @keyframes ready { to { box-shadow: 0 0 14px var(--c); } }
+  .timer { height: 70px; display: grid; place-items: center; font-size: 30px; font-weight: 900; color: #fff;
+           background: linear-gradient(#1a2440, #0e1524); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); text-shadow: 0 0 10px #6fb7ff; }
+
+  /* ---------- 경기장 ---------- */
+  .arena { position: relative; height: 320px; margin-top: 10px; overflow: hidden; border: 1px solid #23304a;
+           background: radial-gradient(ellipse at 50% 120%, #233a6b 0%, transparent 60%), linear-gradient(#0b1222 0%, #141f3a 70%, #0d1528 70.2%, #0a1020 100%); }
+  .arena::before { content: ""; position: absolute; left: -10%; right: -10%; top: 70%; bottom: 0;
+                   background-image: linear-gradient(rgba(80,140,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(80,140,255,.18) 1px, transparent 1px);
+                   background-size: 40px 14px; transform: perspective(300px) rotateX(55deg); transform-origin: top; }
+  .pillar { position: absolute; bottom: 30%; width: 14px; height: 140px; background: linear-gradient(#22345e, #0d1528); }
+  .pillar::after { content: ""; position: absolute; top: 10px; left: 4px; width: 6px; height: 70px; background: #2e6bff; box-shadow: 0 0 12px #2e6bff; opacity: .6; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.on { animation: flash .35s; }
+  @keyframes flash { 0% { opacity: .8; } 100% { opacity: 0; } }
+  .banner { position: absolute; left: 0; right: 0; top: 30%; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 24px; pointer-events: none;
+            background: linear-gradient(90deg, transparent, rgba(0,0,0,.85) 15%, rgba(0,0,0,.85) 85%, transparent); opacity: 0; }
+  .banner.go { animation: banner 1s ease-out; }
+  .banner.me { justify-content: flex-start; } .banner.opp { justify-content: flex-end; }
+  .banner b { font-size: 30px; font-style: italic; letter-spacing: 2px; color: var(--c); text-shadow: 0 0 12px var(--c); }
+  .banner span { font-size: 15px; color: #c7d3ee; }
+  @keyframes banner { 0% { opacity: 0; transform: translateX(calc(var(--d) * -60px)) skewX(-12deg); } 15%,75% { opacity: 1; transform: translateX(0) skewX(-12deg); } 100% { opacity: 0; transform: translateX(calc(var(--d) * 40px)) skewX(-12deg); } }
+  .ko { position: absolute; inset: 0; display: none; place-items: center; background: rgba(5,8,15,.45); pointer-events: none; }
+  .ko.on { display: grid; }
+  .ko b { font-size: 84px; font-style: italic; font-weight: 900; color: #fff; letter-spacing: 6px; text-shadow: 0 0 24px #ffe066, 4px 4px 0 #ff4d6a; animation: koIn .5s cubic-bezier(.2,1.6,.4,1); }
+  .ko span { display: block; text-align: center; font-size: 22px; letter-spacing: 8px; color: #ffe066; margin-top: -6px; }
+  @keyframes koIn { from { transform: scale(3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .demo { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; align-items: center; }
+  .demo button, .demo select { font-family: inherit; font-size: 14px; padding: 8px 14px; color: #e8eefc; background: #121b2e; border: 1px solid #2c3a5a; cursor: pointer; font-weight: bold; }
+  .demo button:hover { border-color: var(--me); }
+  .demo .en:hover { border-color: var(--en); }
+  .demo label { font-size: 13px; color: #8fa3c7; }
+  .note { font-size: 13px; color: #8fa3c7; line-height: 1.7; }
+
+  @media (max-width: 640px) {
+    .arena { height: 250px; }
+    .hud { grid-template-columns: 1fr 64px 1fr; } .timer { height: 54px; font-size: 22px; }
+    .ko b { font-size: 56px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>[미리보기] 부드러운 격투 동작 (A안)</h1>
+  <p>팔꿈치·무릎이 굽는 뼈대 방식이에요. '느리게 보기'로 동작을 천천히 볼 수 있어요. 실제 게임 파일은 아직 그대로입니다.</p>
+</header>
+<div class="wrap">
+  <div class="hud">
+    <div class="left"><div class="plate">
+      <div class="hname" id="n0"></div>
+      <div class="segs" id="seg0"></div>
+      <div class="ult"><div class="ring" id="ring0" style="--c:var(--me)"><span id="ringt0">0%</span></div>궁극기</div>
+    </div></div>
+    <div class="timer">45</div>
+    <div class="right"><div class="plate">
+      <div class="hname" id="n1"></div>
+      <div class="segs" id="seg1"></div>
+      <div class="ult">궁극기<div class="ring" id="ring1" style="--c:var(--en)"><span id="ringt1">0%</span></div></div>
+    </div></div>
+  </div>
+
+  <div class="arena" id="arena">
+    <div class="pillar" style="left:6%"></div><div class="pillar" style="left:28%;height:100px"></div>
+    <div class="pillar" style="right:28%;height:100px"></div><div class="pillar" style="right:6%"></div>
+    <svg id="scene" viewBox="0 0 800 300" preserveAspectRatio="xMidYMax meet"><g id="world"></g></svg>
+    <div class="banner" id="banner"><b id="bannerB"></b><span id="bannerS"></span></div>
+    <div class="flash" id="flash"></div>
+    <div class="ko" id="ko"><div><b>K.O.</b><span id="koText">VICTORY</span></div></div>
+  </div>
+
+  <div class="demo">
+    <select id="pick0"></select>
+    <button onclick="attack(0)">⚔ 내 정답</button>
+    <button class="en" onclick="attack(1)">상대 정답</button>
+    <select id="pick1"></select>
+    <button onclick="reset()">↺ 처음으로</button>
+    <label><input type="checkbox" id="slow"> 느리게 보기 (×0.25)</label>
+  </div>
+  <p class="note">· <b>준비 자세:</b> 무릎을 살짝 굽힌 채 몸이 들썩이며 숨을 쉬어요(격투 게임의 기본 자세).<br>
+  · <b>펀치:</b> 주먹을 살짝 뒤로 당겼다가(예비 동작) → 앞발을 내디디며 팔을 쭉 뻗고 → 맞는 순간 둘 다 0.1초 멈칫(타격감) → 부드럽게 돌아와요. 주먹 뒤로 잔상이 남아요.<br>
+  · <b>궁극기(3연속):</b> 몸을 낮췄다가 → 무릎을 접어 올리고 → 몸을 뒤로 젖히며 다리를 쭉 뻗어 차요. 상대는 공중에 떴다가 비틀거리며 착지해요.<br>
+  · <b>K.O.:</b> 체력이 0이 되면 뒤로 쓰러지고, 이긴 쪽은 팔을 들고 뛰어요.</p>
+</div>
+
+<script>
+// ================= 영웅 생김새 (06 미리보기와 같음) =================
+var HEROES = {
+  "🐯": { name: "블레이즈", role: "돌격", fur: "#f0963a", dark: "#5a2a0c", acc: "#ff6a3d", ear: "round", stripes: true },
+  "🐻": { name: "아이언베어", role: "탱커", fur: "#9c6b46", dark: "#3e2717", acc: "#ffc23d", ear: "round" },
+  "🦊": { name: "섀도우폭스", role: "암살", fur: "#e2703a", dark: "#4a1d0c", acc: "#b46cff", ear: "pointy" },
+  "🐰": { name: "볼트", role: "스피드", fur: "#e6e2ef", dark: "#5d5870", acc: "#3df0ff", ear: "long" },
+  "🐼": { name: "젠", role: "수호", fur: "#f1f1f1", dark: "#1b1b1f", acc: "#4dff9a", ear: "panda" },
+  "🐸": { name: "톡식", role: "저격", fur: "#5cb35a", dark: "#1f4524", acc: "#c6ff3d", ear: "frog" }
+};
+var ARM = "#2a3246", ARM2 = "#3c4864", EDGE = "#0b0f19";
+function ears(h) {
+  var f = 'fill="' + h.fur + '" stroke="' + EDGE + '" stroke-width="2.5"';
+  if (h.ear === "round") return '<circle cx="66" cy="40" r="9" ' + f + '/><circle cx="66" cy="40" r="4" fill="' + h.dark + '"/><circle cx="98" cy="36" r="9" ' + f + '/><circle cx="98" cy="36" r="4" fill="' + h.dark + '"/>';
+  if (h.ear === "pointy") return '<path d="M62 54 L62 20 L82 42 Z" ' + f + ' stroke-linejoin="round"/><path d="M90 40 L106 12 L108 50 Z" ' + f + ' stroke-linejoin="round"/>';
+  if (h.ear === "long") return '<ellipse cx="72" cy="20" rx="6" ry="22" transform="rotate(-12 72 20)" ' + f + '/><ellipse cx="94" cy="16" rx="6" ry="22" transform="rotate(16 94 16)" ' + f + '/>';
+  if (h.ear === "panda") return '<circle cx="66" cy="40" r="9" fill="' + h.dark + '"/><circle cx="98" cy="36" r="9" fill="' + h.dark + '"/>';
+  if (h.ear === "frog") return '<circle cx="72" cy="40" r="9" ' + f + '/><circle cx="96" cy="38" r="9" ' + f + '/><circle cx="96" cy="38" r="4" fill="' + h.acc + '"/>';
+  return "";
+}
+function headSVG(h) {   // 머리 중심이 (0,0)이 되도록 옮김
+  var st = 'stroke="' + EDGE + '" stroke-width="2.5" stroke-linejoin="round"';
+  var stripes = h.stripes ? '<path d="M74 44 l4 8 M84 42 l2 9 M94 44 l-2 8" stroke="' + h.dark + '" stroke-width="3" stroke-linecap="round"/>' : "";
+  var patch = h.ear === "panda" ? '<path d="M84 52 L110 50 L110 66 L84 68 Z" fill="' + h.dark + '"/>' : "";
+  return '<g transform="translate(-84 -60)">' + ears(h) +
+    '<circle cx="84" cy="60" r="24" fill="' + h.fur + '" ' + st + '/>' + stripes + patch +
+    '<ellipse cx="102" cy="70" rx="11" ry="8" fill="' + (h.ear === "panda" ? "#fff" : "rgba(255,255,255,.55)") + '"/>' +
+    '<ellipse cx="111" cy="66" rx="3.5" ry="3" fill="' + EDGE + '"/>' +
+    '<path d="M80 54 L112 50 L112 61 L80 65 Z" fill="' + h.acc + '" style="filter:drop-shadow(0 0 4px ' + h.acc + ')"/>' +
+    '<path d="M82 57 L110 54" stroke="#fff" stroke-width="1.5" opacity=".8"/>' +
+    '<path d="M62 50 Q84 30 108 46 L108 50 Q84 38 62 56 Z" fill="' + ARM + '" ' + st + '/></g>';
+}
+
+// ================= 뼈대와 자세 =================
+// 각도(도): 팔·다리는 '바로 아래'가 0, 앞쪽(상대 쪽)으로 갈수록 +.  몸통은 '바로 위'가 0, 앞으로 숙이면 +.
+// fa1·ba1 = 위팔(몸통 기준), fa2·ba2 = 팔꿈치 굽힘 / fl1·bl1 = 허벅지, fl2·bl2 = 무릎 굽힘
+var R = Math.PI / 180, GROUND = 284;
+var IDLE = { x: 0, air: 0, rot: 0, torso: 8, head: -4, fa1: 40, fa2: 100, ba1: 25, ba2: 112, fl1: 22, fl2: -28, bl1: -22, bl2: -6 };
+function pose(o) { var p = {}, k; for (k in IDLE) p[k] = IDLE[k]; for (k in o) p[k] = o[k]; return p; }
+var POSES = {
+  punchWind: pose({ x: -10, torso: 0, fa1: 26, fa2: 130, ba1: 32, ba2: 108, fl1: 18, fl2: -34 }),
+  punchHit:  pose({ torso: 20, head: -8, fa1: 70, fa2: 0, ba1: -15, ba2: 125, fl1: 40, fl2: -32, bl1: -40, bl2: -2 }),
+  crouch:    pose({ torso: 2, fa1: 35, fa2: 115, fl1: 34, fl2: -60, bl1: -14, bl2: -48 }),
+  chamber:   pose({ torso: -12, head: -6, fa1: 18, fa2: 126, ba1: -25, ba2: 105, fl1: 88, fl2: -124, bl1: -6, bl2: -12 }),
+  kickHit:   pose({ torso: -32, head: -12, fa1: -35, fa2: 60, ba1: -52, ba2: 40, fl1: 100, fl2: -4, bl1: 2, bl2: -4 }),
+  kickBack:  pose({ torso: -12, fa1: 15, fa2: 115, fl1: 62, fl2: -110, bl1: -8, bl2: -10 }),
+  hurt:      pose({ x: -22, torso: -24, head: -22, fa1: 5, fa2: 70, ba1: -12, ba2: 60, fl1: 12, fl2: -22, bl1: -32, bl2: -14 }),
+  hurtBig:   pose({ x: -50, air: 16, torso: -38, head: -28, fa1: -20, fa2: 40, ba1: -35, ba2: 30, fl1: 30, fl2: -40, bl1: -20, bl2: -30 }),
+  land:      pose({ x: -56, torso: -16, head: -12, fa1: 12, fa2: 85, fl1: 30, fl2: -58, bl1: -25, bl2: -42 }),
+  down:      pose({ x: -10, rot: -84, torso: -4, head: -22, fa1: -60, fa2: 20, ba1: -80, ba2: 10, fl1: 12, fl2: -12, bl1: -4, bl2: -6 }),
+  win:       pose({ torso: 0, head: 4, fa1: 162, fa2: 14, ba1: 20, ba2: 110, fl1: 16, fl2: -14, bl1: -16, bl2: -4 }),
+  winUp:     pose({ air: 18, torso: -2, head: 6, fa1: 172, fa2: 6, ba1: 30, ba2: 100, fl1: 30, fl2: -60, bl1: -10, bl2: -50 })
+};
+var EASE = {
+  lin: function (k) { return k; },
+  inOutSine: function (k) { return -(Math.cos(Math.PI * k) - 1) / 2; },
+  outQuart: function (k) { return 1 - Math.pow(1 - k, 4); },
+  outCubic: function (k) { return 1 - Math.pow(1 - k, 3); },
+  inOutCubic: function (k) { return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; },
+  inQuad: function (k) { return k * k; },
+  outBack: function (k) { var c = 1.4; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); }
+};
+function lerpPose(a, b, e) { var p = {}; for (var k in IDLE) p[k] = a[k] + (b[k] - a[k]) * e; return p; }
+function withX(p, x) { var q = pose(p); for (var k in p) q[k] = p[k]; q.x = x; return q; }
+
+// 자세 → 관절 위치 (순운동학). br = 숨쉬기(-1~1)
+function solve(p, br) {
+  br = br || 0;
+  function up(o, len, a) { return [o[0] + len * Math.sin(a * R), o[1] - len * Math.cos(a * R)]; }
+  function dn(o, len, a) { return [o[0] + len * Math.sin(a * R), o[1] + len * Math.cos(a * R)]; }
+  var t = p.torso + br * 1.5, hip = [0, 0];
+  var neck = up(hip, 50, t), sh = up(hip, 42, t), chest = up(hip, 26, t);
+  var shF = [sh[0] + 3, sh[1]], shB = [sh[0] - 4, sh[1] + 1];
+  var faU = t + p.fa1, faL = faU + p.fa2 + br * 5, baU = t + p.ba1, baL = baU + p.ba2 + br * 5;
+  var eF = dn(shF, 30, faU), hF = dn(eF, 30, faL), eB = dn(shB, 28, baU), hB = dn(eB, 28, baL);
+  var flU = p.fl1 + br * 3, flL = flU + p.fl2 - br * 6, blU = p.bl1 - br * 2, blL = blU + p.bl2 - br * 5;
+  var kF = dn([5, 0], 40, flU), fF = dn(kF, 40, flL), kB = dn([-6, 0], 40, blU), fB = dn(kB, 40, blL);
+  var headA = t + p.head, head = up(neck, 20, t + p.head * .5);
+  var pts = { hip: hip, neck: neck, chest: chest, shF: shF, shB: shB, eF: eF, hF: hF, eB: eB, hB: hB, kF: kF, fF: fF, kB: kB, fB: fB, head: head, hipF: [5, 0], hipB: [-6, 0] };
+  var dy = GROUND - 8 - Math.max(fF[1], fB[1]) - p.air;   // 아래쪽 발이 땅에 닿도록
+  for (var k in pts) pts[k] = [pts[k][0], pts[k][1] + dy];
+  pts.headA = headA; pts.shinF = flL; pts.shinB = blL;
+  return pts;
+}
+
+// ================= 캐릭터 =================
+var NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+function Fighter(heroKey, base, dir, team) {
+  var h = HEROES[heroKey]; this.hero = h; this.base = base; this.dir = dir; this.team = team;
+  this.cur = pose({}); this.queue = []; this.seg = null; this.loop = null; this.flash = 0; this.breathe = true; this.trail = []; this.trailPart = null;
+  this.phase = Math.random() * 6;
+  var g = this.g = el("g", {}, world), L = this.parts = {};
+  function limb(name, w, fill) {
+    L[name + "O"] = el("path", { fill: "none", stroke: EDGE, "stroke-width": w + 6, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+    L[name] = el("path", { fill: "none", stroke: fill, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round" }, g);
+  }
+  L.trail = el("path", { fill: "none", stroke: h.acc, "stroke-width": 12, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: .35 }, g);
+  limb("legB", 14, ARM); L.bootB = el("ellipse", { rx: 13, ry: 7, fill: ARM, stroke: EDGE, "stroke-width": 2.5 }, g);
+  limb("armB", 11, ARM); L.fistB = el("circle", { r: 8.5, fill: ARM, stroke: EDGE, "stroke-width": 2.5 }, g);
+  limb("torso", 32, "#323c55");
+  L.core = el("circle", { r: 5.5, fill: h.acc, style: "filter:drop-shadow(0 0 4px " + h.acc + ")" }, g);
+  L.belt = el("circle", { r: 4, fill: h.acc, opacity: .8 }, g);
+  limb("legF", 14, ARM2); L.bootF = el("ellipse", { rx: 13, ry: 7, fill: ARM2, stroke: EDGE, "stroke-width": 2.5 }, g);
+  L.stripeF = el("ellipse", { rx: 8, ry: 2, fill: h.acc }, g);
+  L.head = el("g", {}, g); L.head.innerHTML = headSVG(h);
+  L.pad = el("circle", { r: 10, fill: ARM2, stroke: EDGE, "stroke-width": 2.5 }, g);
+  limb("armF", 11, ARM2);
+  L.fistF = el("circle", { r: 10, fill: ARM2, stroke: EDGE, "stroke-width": 2.5 }, g);
+  L.fistAcc = el("circle", { r: 3.5, fill: h.acc, style: "filter:drop-shadow(0 0 3px " + h.acc + ")" }, g);
+}
+Fighter.prototype.play = function (list, now) { this.queue = list.slice(); this.loop = null; this.next(now); };
+Fighter.prototype.next = function (now) {
+  var s = this.queue.shift();
+  if (!s && this.loop) { this.queue = this.loop.slice(); s = this.queue.shift(); }
+  if (!s) { this.seg = null; return; }
+  s = Object.assign({}, s);
+  s.from = this.cur;
+  if (s.hold) { s.to = this.cur; s.dur = s.hold; }
+  s.start = now; this.seg = s;
+};
+Fighter.prototype.update = function (now) {
+  var s = this.seg;
+  if (s) {
+    var k = Math.min(1, (now - s.start) / s.dur);
+    this.cur = lerpPose(s.from, s.to, (EASE[s.ease] || EASE.lin)(k));
+    this.trailPart = s.trail || null;
+    if (k >= 1) { var done = s.done; this.next(s.start + s.dur); if (done) done(now); }
+  } else this.trailPart = null;
+  this.flash *= 0.86;
+};
+Fighter.prototype.render = function (now) {
+  var br = this.breathe ? Math.sin(now / 1400 * 2 * Math.PI + this.phase) : 0;
+  var p = this.cur, P = this.last = solve(p, br), L = this.parts;
+  function line() { var d = "M" + arguments[0][0].toFixed(1) + " " + arguments[0][1].toFixed(1); for (var i = 1; i < arguments.length; i++) d += " L" + arguments[i][0].toFixed(1) + " " + arguments[i][1].toFixed(1); return d; }
+  function setD(name, d) { L[name].setAttribute("d", d); L[name + "O"].setAttribute("d", d); }
+  setD("legB", line(P.hipB, P.kB, P.fB)); setD("legF", line(P.hipF, P.kF, P.fF));
+  setD("armB", line(P.shB, P.eB, P.hB)); setD("armF", line(P.shF, P.eF, P.hF));
+  var tTop = [P.hip[0] + (P.neck[0] - P.hip[0]) * .78, P.hip[1] + (P.neck[1] - P.hip[1]) * .78];
+  setD("torso", line(P.hip, tTop));
+  function at(e, pt) { e.setAttribute("cx", pt[0].toFixed(1)); e.setAttribute("cy", pt[1].toFixed(1)); }
+  at(L.fistF, P.hF); at(L.fistAcc, P.hF); at(L.fistB, P.hB); at(L.pad, P.shF); at(L.belt, [P.hip[0] + 10, P.hip[1] - 4]);
+  at(L.core, [P.chest[0] + 8, P.chest[1]]);
+  [["bootF", P.fF, P.shinF], ["bootB", P.fB, P.shinB], ["stripeF", P.fF, P.shinF]].forEach(function (b) {
+    L[b[0]].setAttribute("cx", (b[1][0] + 5).toFixed(1)); L[b[0]].setAttribute("cy", (b[1][1] + (b[0] === "stripeF" ? -3 : 0)).toFixed(1));
+    L[b[0]].setAttribute("transform", "rotate(" + (-b[2]).toFixed(1) + " " + b[1][0].toFixed(1) + " " + b[1][1].toFixed(1) + ")");
+  });
+  L.head.setAttribute("transform", "translate(" + P.head[0].toFixed(1) + " " + P.head[1].toFixed(1) + ") rotate(" + P.headA.toFixed(1) + ")");
+  // 잔상: 공격하는 주먹/발이 지나간 길
+  if (this.trailPart) this.trail.push(this.trailPart === "hand" ? P.hF : P.fF);
+  else if (this.trail.length) this.trail.shift();
+  if (this.trail.length > 6) this.trail.shift();
+  L.trail.setAttribute("d", this.trail.length > 1 ? line.apply(null, this.trail) : "");
+  this.g.setAttribute("transform", "translate(" + (this.base + p.x * this.dir).toFixed(1) + " " + (-Math.abs(p.rot) / 84 * 16).toFixed(1) + ") scale(" + this.dir + " 1) rotate(" + p.rot.toFixed(1) + " 0 " + GROUND + ")");
+  this.g.style.filter = "drop-shadow(0 0 5px " + this.team + ")" + (this.flash > .05 ? " brightness(" + (1 + this.flash * 2.2).toFixed(2) + ")" : "");
+};
+// 관절 좌표(자기 기준) → 경기장 좌표
+Fighter.prototype.world = function (pt) { return [this.base + (this.cur.x + pt[0]) * this.dir, pt[1]]; };
+
+// ================= 효과 (충격파·불꽃·피해 숫자) =================
+var fx = [], fxLayer, shake = 0;
+function addFx(o) { o.t0 = clock; fx.push(o); }
+function renderFx() {
+  var s = "";
+  fx = fx.filter(function (f) { return clock - f.t0 < f.life; });
+  fx.forEach(function (f) {
+    var k = (clock - f.t0) / f.life, x = f.x, y = f.y;
+    if (f.type === "ring") s += '<circle cx="' + x + '" cy="' + y + '" r="' + (6 + f.size * k) + '" fill="none" stroke="' + f.c + '" stroke-width="' + (1 + 5 * (1 - k)) + '" opacity="' + (1 - k) + '"/>';
+    if (f.type === "spark") for (var i = 0; i < f.n; i++) {
+      var a = f.a0 + i / f.n * Math.PI * 2, r1 = 10 + f.size * .6 * k, r2 = 22 + f.size * k;
+      s += '<line x1="' + (x + Math.cos(a) * r1) + '" y1="' + (y + Math.sin(a) * r1) + '" x2="' + (x + Math.cos(a) * r2) + '" y2="' + (y + Math.sin(a) * r2) + '" stroke="' + (i % 2 ? "#fff" : f.c) + '" stroke-width="3" stroke-linecap="round" opacity="' + (1 - k) + '"/>';
+    }
+    if (f.type === "text") {
+      var sc = k < .12 ? .6 + k / .12 * .7 : 1.3 - Math.min(.3, (k - .12) * 1.5);
+      s += '<g transform="translate(' + x + ' ' + (y - 60 * EASE.outCubic(k)) + ') scale(' + sc.toFixed(2) + ')" opacity="' + (k > .7 ? (1 - k) / .3 : 1).toFixed(2) + '">' +
+        (f.crit ? '<text y="-30" text-anchor="middle" font-size="14" font-weight="900" letter-spacing="3" fill="#ffe066" stroke="#000" stroke-width="3" paint-order="stroke">CRITICAL</text>' : "") +
+        '<text text-anchor="middle" font-size="' + (f.crit ? 44 : 32) + '" font-weight="900" font-style="italic" fill="' + (f.crit ? "#ffe066" : "#fff") + '" stroke="' + f.c + '" stroke-width="4" paint-order="stroke">' + f.txt + '</text></g>';
+    }
+  });
+  fxLayer.innerHTML = s;
+}
+
+// ================= 시계와 반복 =================
+var world = document.getElementById("world"), clock = 0, lastReal = performance.now(), F = [];
+var scene = document.getElementById("scene");
+function loop(real) {
+  var dt = Math.min(50, real - lastReal); lastReal = real;
+  clock += dt * (document.getElementById("slow").checked ? 0.25 : 1);
+  F.forEach(function (f) { f.update(clock); });
+  F.forEach(function (f) { f.render(clock); });
+  renderFx();
+  shake *= Math.pow(0.86, dt / 16);
+  world.setAttribute("transform", shake > .3 ? "translate(" + ((Math.random() - .5) * shake).toFixed(1) + " " + ((Math.random() - .5) * shake * .6).toFixed(1) + ")" : "");
+  requestAnimationFrame(loop);
+}
+function fitView() {   // 좁은 화면에서는 가운데를 크게
+  scene.setAttribute("viewBox", document.getElementById("arena").clientWidth < 640 ? "170 30 460 270" : "0 0 800 300");
+}
+
+// ================= 데모 =================
+var keys = Object.keys(HEROES), pick = ["🦊", "🐻"], hp = [100, 100], streak = [0, 0], busy = false;
+var TEAM = ["#35d6ff", "#ff4d6a"];
+function build() {
+  world.innerHTML = "";
+  F = [new Fighter(pick[0], 320, 1, TEAM[0]), new Fighter(pick[1], 480, -1, TEAM[1])];
+  fxLayer = el("g", {}, world);
+  drawHud();
+}
+function drawHud() {
+  for (var p = 0; p < 2; p++) {
+    var h = HEROES[pick[p]];
+    document.getElementById("n" + p).innerHTML = p === 0 ? h.name + ' <small>나</small>' : '<small>컴퓨터</small> ' + h.name;
+    var segs = ""; for (var i = 0; i < 10; i++) segs += '<i class="' + (i < hp[p] / 10 ? "on" : "") + '"></i>';
+    document.getElementById("seg" + p).innerHTML = segs;
+    var pct = Math.round(streak[p] / 3 * 100), ring = document.getElementById("ring" + p);
+    ring.style.setProperty("--p", pct); document.getElementById("ringt" + p).textContent = pct + "%";
+    ring.classList.toggle("ready", streak[p] === 2);
+  }
+}
+function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+function attack(a) {
+  if (busy || hp[0] <= 0 || hp[1] <= 0) return;
+  busy = true;
+  var d = 1 - a, A = F[a], D = F[d], ult = streak[a] === 2, color = TEAM[a];
+  var gap = Math.abs(D.base - A.base);
+  // 주먹/발이 상대 몸에 닿도록 내디딜 거리를 계산
+  var reach = ult ? solve(POSES.kickHit).fF[0] : solve(POSES.punchHit).hF[0];
+  var step = gap - reach - (ult ? 26 : 40);
+
+  function impact(now) {
+    var hit = A.world(ult ? A.last.fF : A.last.hF), dmg = ult ? 20 : 10;
+    addFx({ type: "ring", x: hit[0], y: hit[1], c: color, size: ult ? 90 : 55, life: 380 });
+    addFx({ type: "spark", x: hit[0], y: hit[1], c: color, size: ult ? 70 : 45, n: ult ? 12 : 8, a0: Math.random(), life: 300 });
+    addFx({ type: "text", x: D.base, y: 70, c: color, txt: "−" + dmg, crit: ult, life: 1000 });
+    shake = ult ? 16 : 7;
+    D.flash = 1;
+    if (ult) replay(document.getElementById("flash"), "on");
+    hp[d] = Math.max(0, hp[d] - dmg);
+    streak[a] = ult ? 0 : streak[a] + 1; streak[d] = 0;
+    drawHud();
+    var ko = hp[d] <= 0, stop = ult ? 160 : 110;   // 타격 멈춤(히트스톱)
+    var react = ult
+      ? [{ hold: stop }, { to: POSES.hurtBig, dur: 170, ease: "outCubic" }, { to: POSES.land, dur: 150, ease: "inQuad" }]
+      : [{ hold: stop }, { to: POSES.hurt, dur: 130, ease: "outCubic" }];
+    if (ko) {
+      react.push({ to: POSES.down, dur: 520, ease: "outBack", done: function () {
+        D.breathe = false;
+        document.getElementById("koText").textContent = a === 0 ? "VICTORY · 승리" : "DEFEAT · 패배";
+        document.getElementById("ko").classList.add("on");
+        A.play([{ to: POSES.win, dur: 300, ease: "inOutSine" }], clock);
+        A.loop = [{ to: POSES.winUp, dur: 230, ease: "outCubic" }, { to: POSES.win, dur: 230, ease: "inQuad" }, { hold: 120 }];
+      } });
+    } else react.push({ to: IDLE, dur: 450, ease: "inOutCubic" });
+    D.play(react, now);
+  }
+
+  if (!ult) {
+    A.play([
+      { to: POSES.punchWind, dur: 120, ease: "inOutSine" },
+      { to: withX(POSES.punchHit, step), dur: 85, ease: "outQuart", trail: "hand", done: impact },
+      { hold: 110, trail: "hand" },
+      { to: IDLE, dur: 360, ease: "inOutCubic", done: function () { busy = false; } }
+    ], clock);
+  } else {
+    var b = document.getElementById("banner");
+    b.className = "banner " + (a === 0 ? "me" : "opp"); b.style.setProperty("--c", color); b.style.setProperty("--d", a === 0 ? 1 : -1);
+    document.getElementById("bannerB").textContent = A.hero.name + " — 궁극기!";
+    document.getElementById("bannerS").textContent = "3연속 정답";
+    replay(b, "go");
+    A.play([
+      { hold: 450 },
+      { to: withX(POSES.crouch, step * .3), dur: 150, ease: "inOutSine" },
+      { to: withX(POSES.chamber, step * .75), dur: 120, ease: "outCubic", trail: "foot" },
+      { to: withX(POSES.kickHit, step), dur: 85, ease: "outQuart", trail: "foot", done: impact },
+      { hold: 160, trail: "foot" },
+      { to: withX(POSES.kickBack, step * .7), dur: 170, ease: "inOutSine" },
+      { to: IDLE, dur: 340, ease: "inOutCubic", done: function () { busy = false; } }
+    ], clock);
+  }
+}
+function reset() {
+  hp = [100, 100]; streak = [0, 0]; busy = false; fx = []; shake = 0;
+  document.getElementById("ko").classList.remove("on");
+  build();
+}
+[0, 1].forEach(function (p) {
+  var sel = document.getElementById("pick" + p);
+  keys.forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HEROES[k].name + " (" + HEROES[k].role + ")"; sel.appendChild(o); });
+  sel.value = pick[p];
+  sel.onchange = function () { pick[p] = sel.value; reset(); };
+});
+window.addEventListener("resize", fitView);
+fitView(); build(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

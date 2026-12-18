@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[미리보기] 히어로 대결 연출</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #070b14; color: #e8eefc; }
+  header { padding: 10px 16px; background: #0e1524; border-bottom: 1px solid #23304a; }
+  header h1 { margin: 0; font-size: 17px; letter-spacing: 1px; }
+  header p { margin: 3px 0 0; font-size: 13px; color: #8fa3c7; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 14px; }
+  :root { --me: #35d6ff; --en: #ff4d6a; }
+
+  /* ---------- HUD ---------- */
+  .hud { position: relative; display: grid; grid-template-columns: 1fr 92px 1fr; gap: 10px; align-items: center; }
+  .plate { background: linear-gradient(180deg, #121b2e, #0c1322); border: 1px solid #23304a; padding: 8px 12px 10px; }
+  .left .plate { clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); border-left: 4px solid var(--me); }
+  .right .plate { clip-path: polygon(0 0, 100% 0, 100% 100%, 6% 100%); border-right: 4px solid var(--en); text-align: right; }
+  .hname { font-weight: 900; font-size: 15px; letter-spacing: 1px; display: flex; gap: 8px; align-items: center; }
+  .right .hname { justify-content: flex-end; }
+  .hname small { font-size: 11px; font-weight: bold; padding: 1px 6px; border: 1px solid currentColor; opacity: .8; }
+  .left .hname { color: var(--me); } .right .hname { color: var(--en); }
+  .segs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 6px; transform: skewX(-18deg); }
+  .right .segs { transform: skewX(18deg); direction: rtl; }
+  .segs i { height: 14px; background: #1d2740; transition: background .25s, box-shadow .25s; }
+  .left .segs i.on { background: var(--me); box-shadow: 0 0 8px var(--me); }
+  .right .segs i.on { background: var(--en); box-shadow: 0 0 8px var(--en); }
+  .segs i.lost { animation: lost .5s; }
+  @keyframes lost { 0% { background: #fff; } 100% { background: #1d2740; } }
+  .ult { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: #8fa3c7; }
+  .right .ult { justify-content: flex-end; }
+  .ring { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 900; color: #fff;
+          background: conic-gradient(var(--c) calc(var(--p) * 1%), #1d2740 0); }
+  .ring::before { content: ""; position: absolute; }
+  .ring span { width: 22px; height: 22px; border-radius: 50%; background: #0c1322; display: grid; place-items: center; }
+  .ring.ready { animation: ready .6s infinite alternate; }
+  @keyframes ready { to { box-shadow: 0 0 14px var(--c); } }
+  .timer { height: 70px; display: grid; place-items: center; font-size: 30px; font-weight: 900; color: #fff;
+           background: linear-gradient(#1a2440, #0e1524); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); text-shadow: 0 0 10px #6fb7ff; }
+  .quit { position: absolute; left: 0; top: -34px; font-size: 13px; padding: 5px 12px; color: #c7d3ee; background: #121b2e; border: 1px solid #2c3a5a; cursor: pointer; font-family: inherit; }
+  .quit:hover { border-color: #8fa3c7; }
+
+  /* ---------- 경기장 ---------- */
+  .arena { position: relative; height: 300px; margin-top: 10px; overflow: hidden; border: 1px solid #23304a;
+           background: radial-gradient(ellipse at 50% 120%, #233a6b 0%, transparent 60%), linear-gradient(#0b1222 0%, #141f3a 58%, #0d1528 58.2%, #0a1020 100%); }
+  .arena::before { content: ""; position: absolute; left: -10%; right: -10%; top: 58%; bottom: 0;
+                   background-image: linear-gradient(rgba(80,140,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(80,140,255,.18) 1px, transparent 1px);
+                   background-size: 40px 18px; transform: perspective(300px) rotateX(55deg); transform-origin: top; }
+  .pillar { position: absolute; bottom: 42%; width: 14px; height: 120px; background: linear-gradient(#22345e, #0d1528); }
+  .pillar::after { content: ""; position: absolute; top: 10px; left: 4px; width: 6px; height: 60px; background: #2e6bff; box-shadow: 0 0 12px #2e6bff; opacity: .6; }
+  .arena.shake { animation: shake .45s; }
+  @keyframes shake { 0%,100% { transform: translate(0); } 20% { transform: translate(-8px, 4px); } 40% { transform: translate(7px, -5px); } 60% { transform: translate(-5px, 3px); } 80% { transform: translate(4px, -2px); } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.on { animation: flash .35s; }
+  @keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
+
+  .fighter { position: absolute; bottom: 18px; width: 170px; height: 230px; --dir: 1; }
+  .fighter.me { left: 16%; --team: var(--me); }
+  .fighter.opp { right: 16%; --dir: -1; --team: var(--en); }
+  .fighter .flip { width: 100%; height: 100%; filter: drop-shadow(0 0 6px var(--team)); }
+  .fighter.opp .flip { transform: scaleX(-1); }
+  .fighter svg { width: 100%; height: 100%; overflow: visible; }
+  .fighter .plat { position: absolute; left: 50%; bottom: -6px; width: 130px; height: 18px; transform: translateX(-50%); border-radius: 50%;
+                   background: radial-gradient(var(--team), transparent 70%); opacity: .45; }
+
+  .char, .arm-f, .arm-b, .leg-f, .leg-b { transform-box: view-box; }
+  .char  { transform-origin: 82px 215px; animation: breathe 1.6s ease-in-out infinite; }
+  .arm-f { transform-origin: 100px 98px; transform: rotate(-70deg); }
+  .arm-b { transform-origin: 64px 98px; transform: rotate(-55deg); }
+  .leg-f { transform-origin: 90px 146px; transform: rotate(-8deg); }
+  .leg-b { transform-origin: 70px 146px; transform: rotate(10deg); }
+  @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  .visor { filter: drop-shadow(0 0 4px var(--acc)); }
+
+  /* 기본 공격: 돌진 + 정권 */
+  .fighter.punch { animation: dash .6s cubic-bezier(.2,.9,.3,1); }
+  .fighter.punch .arm-f { animation: punch .6s cubic-bezier(.2,.9,.3,1); }
+  .fighter.punch .char { animation: lunge .6s; }
+  @keyframes dash { 0% { transform: translateX(0); } 30%,55% { transform: translateX(calc(var(--dir) * var(--reach, 100px))); } 100% { transform: translateX(0); } }
+  @keyframes punch { 0% { transform: rotate(-70deg); } 25% { transform: rotate(-40deg); } 38%,58% { transform: rotate(-98deg); } 100% { transform: rotate(-70deg); } }
+  @keyframes lunge { 0%,100% { transform: rotate(0); } 38%,58% { transform: rotate(10deg); } }
+
+  /* 궁극기: 공중 회전 발차기 */
+  .fighter.ult { animation: dash .9s cubic-bezier(.2,.9,.3,1); }
+  .fighter.ult .char { animation: ultBody .9s ease-out; }
+  .fighter.ult .leg-f { animation: ultKick .9s ease-out; }
+  .fighter.ult .arm-f { animation: none; transform: rotate(-160deg); }
+  .fighter.ult .arm-b { animation: none; transform: rotate(-140deg); }
+  @keyframes ultBody { 0% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-40px) rotate(-200deg); } 45%,62% { transform: translateY(-14px) rotate(-372deg); } 100% { transform: translateY(0) rotate(-360deg); } }
+  @keyframes ultKick { 0%,25% { transform: rotate(0); } 45%,62% { transform: rotate(-100deg); } 100% { transform: rotate(-8deg); } }
+
+  /* 피격 */
+  .fighter.hurt { animation: knock .5s ease-out; }
+  .fighter.hurt .flip { animation: hitflash .5s; }
+  .fighter.hurt .char { animation: recoil .5s; }
+  @keyframes knock { 30% { transform: translateX(calc(var(--dir) * -40px)); } 100% { transform: translateX(0); } }
+  @keyframes hitflash { 0%,30% { filter: brightness(3) drop-shadow(0 0 10px #fff); } 100% { filter: drop-shadow(0 0 6px var(--team)); } }
+  @keyframes recoil { 0%,100% { transform: rotate(0); } 30% { transform: rotate(-14deg); } }
+
+  /* 승리 / 쓰러짐 */
+  .fighter.win .arm-f { transform: rotate(-175deg); } .fighter.win .char { animation: none; }
+  .fighter.down .char { transform: rotate(-80deg) translate(40px, 30px); transition: transform .5s; animation: none; }
+
+  /* 효과 */
+  .dmg { position: absolute; font-size: 30px; font-weight: 900; font-style: italic; color: #fff; pointer-events: none; animation: dmg 1s ease-out forwards;
+         text-shadow: 0 0 8px var(--c), 2px 2px 0 #000; }
+  .dmg.crit { font-size: 42px; color: #ffe066; }
+  .dmg small { display: block; font-size: 13px; letter-spacing: 2px; }
+  @keyframes dmg { 0% { transform: translate(-50%, 0) scale(.6); opacity: 0; } 15% { transform: translate(-50%, -20px) scale(1.2); opacity: 1; } 100% { transform: translate(-50%, -80px) scale(1); opacity: 0; } }
+  .ring-fx { position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 4px solid var(--c); pointer-events: none; animation: ringfx .5s ease-out forwards; box-shadow: 0 0 14px var(--c); }
+  @keyframes ringfx { from { transform: translate(-50%,-50%) scale(1); opacity: 1; } to { transform: translate(-50%,-50%) scale(7); opacity: 0; } }
+  .slash { position: absolute; height: 4px; width: 90px; background: linear-gradient(90deg, transparent, #fff, var(--c), transparent); pointer-events: none; animation: slash .35s ease-out forwards; box-shadow: 0 0 10px var(--c); }
+  @keyframes slash { from { transform: translate(-50%,-50%) rotate(var(--r)) scaleX(.2); opacity: 1; } to { transform: translate(-50%,-50%) rotate(var(--r)) scaleX(1.4); opacity: 0; } }
+
+  .banner { position: absolute; left: 0; right: 0; top: 34%; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 24px; pointer-events: none;
+            background: linear-gradient(90deg, transparent, rgba(0,0,0,.85) 15%, rgba(0,0,0,.85) 85%, transparent); opacity: 0; }
+  .banner.go { animation: banner 1s ease-out; }
+  .banner.me { justify-content: flex-start; } .banner.opp { justify-content: flex-end; }
+  .banner b { font-size: 30px; font-style: italic; letter-spacing: 2px; color: var(--c); text-shadow: 0 0 12px var(--c); }
+  .banner span { font-size: 15px; color: #c7d3ee; }
+  @keyframes banner { 0% { opacity: 0; transform: translateX(calc(var(--d) * -60px)) skewX(-12deg); } 15%,75% { opacity: 1; transform: translateX(0) skewX(-12deg); } 100% { opacity: 0; transform: translateX(calc(var(--d) * 40px)) skewX(-12deg); } }
+
+  .ko { position: absolute; inset: 0; display: none; place-items: center; background: rgba(5,8,15,.6); pointer-events: none; }
+  .ko.on { display: grid; }
+  .ko b { font-size: 84px; font-style: italic; font-weight: 900; color: #fff; letter-spacing: 6px; text-shadow: 0 0 24px #ffe066, 4px 4px 0 #ff4d6a; animation: koIn .5s cubic-bezier(.2,1.6,.4,1); }
+  .ko span { display: block; text-align: center; font-size: 22px; letter-spacing: 8px; color: #ffe066; margin-top: -6px; }
+  @keyframes koIn { from { transform: scale(3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* 데모 버튼 */
+  .demo { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .demo button, .demo select { font-family: inherit; font-size: 14px; padding: 8px 14px; color: #e8eefc; background: #121b2e; border: 1px solid #2c3a5a; cursor: pointer; font-weight: bold; }
+  .demo button:hover { border-color: var(--me); }
+  .demo .en:hover { border-color: var(--en); }
+  .note { font-size: 13px; color: #8fa3c7; line-height: 1.7; }
+
+  /* 문제 패널 예시 */
+  .qpanel { margin-top: 10px; background: #0f1729; border: 1px solid #23304a; border-top: 3px solid var(--me); padding: 14px 16px; }
+  .qpanel .q { font-size: 15px; color: #8fa3c7; } .qpanel .q b { display: block; margin-top: 4px; font-size: 26px; color: #fff; letter-spacing: 1px; }
+  .qpanel .ans { margin-top: 10px; font-size: 22px; display: flex; gap: 10px; align-items: center; }
+  .qpanel .box { width: 52px; height: 44px; background: #f3f6ff; border: 2px solid #35d6ff; border-radius: 4px; }
+  .qpanel .atk { margin-left: auto; padding: 12px 22px; font-family: inherit; font-size: 17px; font-weight: 900; font-style: italic; letter-spacing: 1px; color: #04121c; background: linear-gradient(90deg, #35d6ff, #6fffd2); border: 0; clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%); }
+
+  /* 영웅 선택 */
+  h2.section { margin: 28px 0 10px; font-size: 16px; color: #c7d3ee; letter-spacing: 1px; }
+  .select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .card { position: relative; background: linear-gradient(180deg, #131d33, #0c1322); border: 1px solid #23304a; padding: 8px 8px 10px; cursor: pointer; text-align: center; clip-path: polygon(0 0, 100% 0, 100% 88%, 90% 100%, 0 100%); }
+  .card:hover, .card.sel { border-color: var(--me); box-shadow: inset 0 0 0 2px var(--me), 0 0 18px rgba(53,214,255,.25); }
+  .card svg { width: 100%; height: 110px; }
+  .card b { display: block; font-size: 16px; letter-spacing: 1px; }
+  .card small { font-size: 11px; color: var(--acc); border: 1px solid var(--acc); padding: 0 6px; }
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 640px; }
+  .lv { font-family: inherit; padding: 16px 8px; font-size: 20px; font-weight: 900; font-style: italic; color: #fff; background: #121b2e; border: 1px solid #2c3a5a; cursor: pointer; clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%); }
+  .lv i { display: block; font-style: normal; font-size: 14px; letter-spacing: 3px; margin-top: 4px; }
+  .lv.e i { color: #4dff9a; } .lv.n i { color: #ffc23d; } .lv.h i { color: #ff4d6a; }
+  .lv:hover { border-color: #8fa3c7; }
+
+  /* 그만두기 확인 창 */
+  .modal { position: fixed; inset: 0; background: rgba(3,6,12,.75); display: none; place-items: center; z-index: 9; }
+  .modal.on { display: grid; }
+  .modal .box { width: 320px; background: #0f1729; border: 1px solid #2c3a5a; border-top: 3px solid #ffc23d; padding: 20px; text-align: center; }
+  .modal p { color: #c7d3ee; font-size: 14px; line-height: 1.6; }
+  .modal button { font-family: inherit; margin: 4px; padding: 9px 18px; font-weight: bold; cursor: pointer; border: 1px solid #2c3a5a; background: #121b2e; color: #e8eefc; }
+  .modal .yes { background: #ff4d6a; border-color: #ff4d6a; color: #fff; }
+
+  @media (max-width: 640px) {
+    .arena { height: 240px; }
+    .fighter { width: 120px; height: 162px; } .fighter.me { left: 3%; } .fighter.opp { right: 3%; }
+    .hud { grid-template-columns: 1fr 64px 1fr; } .timer { height: 54px; font-size: 22px; }
+    .select { grid-template-columns: repeat(2, 1fr); }
+    .ko b { font-size: 56px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>[미리보기] 히어로 대결 연출</h1>
+  <p>아래 버튼으로 기본 공격·궁극기(3연속)·K.O.를 눌러 보세요. 영웅도 바꿀 수 있어요. 실제 게임 파일은 아직 그대로입니다.</p>
+</header>
+<div class="wrap">
+  <div class="hud" style="margin-top:34px">
+    <button class="quit" onclick="document.getElementById('modal').classList.add('on')">⏸ 그만두기</button>
+    <div class="left"><div class="plate">
+      <div class="hname" id="n0"></div>
+      <div class="segs" id="seg0"></div>
+      <div class="ult"><div class="ring" id="ring0" style="--c:var(--me)"><span id="ringt0">0%</span></div>궁극기</div>
+    </div></div>
+    <div class="timer">45</div>
+    <div class="right"><div class="plate">
+      <div class="hname" id="n1"></div>
+      <div class="segs" id="seg1"></div>
+      <div class="ult">궁극기<div class="ring" id="ring1" style="--c:var(--en)"><span id="ringt1">0%</span></div></div>
+    </div></div>
+  </div>
+
+  <div class="arena" id="arena">
+    <div class="pillar" style="left:6%"></div><div class="pillar" style="left:30%;height:90px"></div>
+    <div class="pillar" style="right:30%;height:90px"></div><div class="pillar" style="right:6%"></div>
+    <div class="fighter me" id="f0"><div class="plat"></div><div class="flip" id="c0"></div></div>
+    <div class="fighter opp" id="f1"><div class="plat"></div><div class="flip" id="c1"></div></div>
+    <div class="banner" id="banner"><b id="bannerB"></b><span id="bannerS"></span></div>
+    <div class="flash" id="flash"></div>
+    <div class="ko" id="ko"><div><b>K.O.</b><span id="koText">VICTORY</span></div></div>
+  </div>
+
+  <div class="demo">
+    <select id="pick0"></select>
+    <button onclick="attack(0)">⚔ 내 정답 (기본 공격)</button>
+    <button class="en" onclick="attack(1)">상대 정답</button>
+    <select id="pick1"></select>
+    <button onclick="reset()">↺ 처음으로</button>
+  </div>
+  <p class="note">· 정답을 맞힐 때마다 궁극기 게이지가 33% → 66% → 100%로 차고, 3연속째에 <b>궁극기(공중 회전 발차기)</b>가 자동으로 나가요. 화면 번쩍임, 흔들림, 노란 <b>CRITICAL −20</b>이 함께 나와요.<br>
+  · 기본 공격은 돌진해서 정권을 날려요. 맞은 쪽은 하얗게 번쩍이며 뒤로 밀리고, <b>−10</b> 숫자가 떠올라요.<br>
+  · 체력은 10칸(한 칸 = 10)이라 몇 대 남았는지 한눈에 보여요. 체력이 0이 되면 <b>K.O.</b> 연출이 나와요.<br>
+  · 왼쪽 위 <b>⏸ 그만두기</b>를 누르면 확인 창이 떠요(리뷰 10번).</p>
+
+  <div class="qpanel">
+    <div class="q">다음 이차방정식을 푸시오.<b>2x² + x − 3 = 0</b></div>
+    <div class="ans">x = <span class="box"></span> 또는 x = <span class="box"></span><button class="atk">공격!</button></div>
+  </div>
+  <p class="note">↑ 문제 칸은 어두운 화면 위에서도 잘 읽히도록 흰 글씨·밝은 입력칸으로 둡니다(모양 예시, 숫자판·연습장도 같은 톤으로 바꿈).</p>
+
+  <h2 class="section">영웅 선택 화면</h2>
+  <div class="select" id="select"></div>
+
+  <h2 class="section">컴퓨터 난이도 (설명 문구 없이)</h2>
+  <div class="levels">
+    <button class="lv e">쉬움<i>▮▯▯</i></button>
+    <button class="lv n">보통<i>▮▮▯</i></button>
+    <button class="lv h">어려움<i>▮▮▮</i></button>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="box">
+  <h3 style="margin:0 0 6px">대결을 그만둘까요?</h3>
+  <p>지금까지의 대결은 기록되지 않아요.<br>친구 대결이면 상대에게도 대결이 끝나요.</p>
+  <button onclick="document.getElementById('modal').classList.remove('on')">계속하기</button>
+  <button class="yes" onclick="document.getElementById('modal').classList.remove('on')">그만두기</button>
+</div></div>
+
+<script>
+  // ---------- 영웅 6명 (이름·역할은 분위기용) ----------
+  var HEROES = {
+    "🐯": { name: "블레이즈", role: "돌격", fur: "#f0963a", dark: "#5a2a0c", acc: "#ff6a3d", ear: "round", stripes: true },
+    "🐻": { name: "아이언베어", role: "탱커", fur: "#9c6b46", dark: "#3e2717", acc: "#ffc23d", ear: "round" },
+    "🦊": { name: "섀도우폭스", role: "암살", fur: "#e2703a", dark: "#4a1d0c", acc: "#b46cff", ear: "pointy" },
+    "🐰": { name: "볼트", role: "스피드", fur: "#e6e2ef", dark: "#5d5870", acc: "#3df0ff", ear: "long" },
+    "🐼": { name: "젠", role: "수호", fur: "#f1f1f1", dark: "#1b1b1f", acc: "#4dff9a", ear: "panda" },
+    "🐸": { name: "톡식", role: "저격", fur: "#5cb35a", dark: "#1f4524", acc: "#c6ff3d", ear: "frog" }
+  };
+  var ARM = "#2a3246", ARM2 = "#3c4864", EDGE = "#0b0f19";
+  function ears(h) {
+    var f = 'fill="' + h.fur + '" stroke="' + EDGE + '" stroke-width="2.5"';
+    if (h.ear === "round") return '<circle cx="66" cy="40" r="9" ' + f + '/><circle cx="66" cy="40" r="4" fill="' + h.dark + '"/><circle cx="98" cy="36" r="9" ' + f + '/><circle cx="98" cy="36" r="4" fill="' + h.dark + '"/>';
+    if (h.ear === "pointy") return '<path d="M62 54 L62 20 L82 42 Z" ' + f + ' stroke-linejoin="round"/><path d="M90 40 L106 12 L108 50 Z" ' + f + ' stroke-linejoin="round"/>';
+    if (h.ear === "long") return '<ellipse cx="72" cy="20" rx="6" ry="22" transform="rotate(-12 72 20)" ' + f + '/><ellipse cx="94" cy="16" rx="6" ry="22" transform="rotate(16 94 16)" ' + f + '/><path d="M94 4 v18" stroke="' + h.acc + '" stroke-width="2" transform="rotate(16 94 16)"/>';
+    if (h.ear === "panda") return '<circle cx="66" cy="40" r="9" fill="' + h.dark + '"/><circle cx="98" cy="36" r="9" fill="' + h.dark + '"/>';
+    if (h.ear === "frog") return '<circle cx="72" cy="40" r="9" ' + f + '/><circle cx="96" cy="38" r="9" ' + f + '/><circle cx="96" cy="38" r="4" fill="' + h.acc + '"/>';
+    return "";
+  }
+  function heroSVG(key, viewBox) {
+    var h = HEROES[key], st = 'stroke="' + EDGE + '" stroke-width="2.5" stroke-linejoin="round"';
+    var stripes = h.stripes ? '<path d="M74 44 l4 8 M84 42 l2 9 M94 44 l-2 8" stroke="' + h.dark + '" stroke-width="3" stroke-linecap="round"/>' : "";
+    var patch = h.ear === "panda" ? '<path d="M84 52 L110 50 L110 66 L84 68 Z" fill="' + h.dark + '"/>' : "";
+    var glow = 'style="--acc:' + h.acc + '"';
+    return '<svg viewBox="' + (viewBox || "0 0 170 230") + '" ' + glow + '>' +
+      '<g class="char">' +
+      // 뒷다리
+      '<g class="leg-b"><path d="M64 144 h14 l-2 36 h-12 Z" fill="' + ARM + '" ' + st + '/><path d="M60 178 h22 l2 12 h-26 Z" fill="' + ARM2 + '" ' + st + '/></g>' +
+      // 뒷팔
+      '<g class="arm-b"><path d="M58 96 h12 l-1 30 h-10 Z" fill="' + ARM + '" ' + st + '/><rect x="55" y="124" width="18" height="16" rx="3" fill="' + ARM2 + '" ' + st + '/><rect x="58" y="128" width="12" height="3" fill="' + h.acc + '"/></g>' +
+      // 몸통 갑옷
+      '<path d="M56 90 Q82 80 108 90 L102 146 Q82 152 62 146 Z" fill="' + ARM + '" ' + st + '/>' +
+      '<path d="M66 96 Q82 90 98 96 L95 122 Q82 128 69 122 Z" fill="' + ARM2 + '"/>' +
+      '<circle cx="82" cy="110" r="6" fill="' + h.acc + '" class="visor"/>' +
+      '<rect x="62" y="138" width="40" height="7" fill="' + EDGE + '"/><rect x="78" y="138" width="8" height="7" fill="' + h.acc + '"/>' +
+      // 앞다리
+      '<g class="leg-f"><path d="M84 144 h14 l-1 36 h-12 Z" fill="' + ARM + '" ' + st + '/><path d="M82 178 h22 l4 12 h-26 Z" fill="' + ARM2 + '" ' + st + '/><rect x="86" y="182" width="14" height="3" fill="' + h.acc + '"/></g>' +
+      // 머리
+      '<g class="head">' + ears(h) +
+        '<circle cx="84" cy="60" r="24" fill="' + h.fur + '" ' + st + '/>' + stripes + patch +
+        '<ellipse cx="102" cy="70" rx="11" ry="8" fill="' + (h.ear === "panda" ? "#fff" : "rgba(255,255,255,.55)") + '"/>' +
+        '<ellipse cx="111" cy="66" rx="3.5" ry="3" fill="' + EDGE + '"/>' +
+        '<path d="M80 54 L112 50 L112 61 L80 65 Z" fill="' + h.acc + '" class="visor"/>' +
+        '<path d="M82 57 L110 54" stroke="#fff" stroke-width="1.5" opacity=".8"/>' +
+        '<path d="M62 50 Q84 30 108 46 L108 50 Q84 38 62 56 Z" fill="' + ARM + '" ' + st + '/>' +
+      '</g>' +
+      // 어깨 보호대
+      '<ellipse cx="62" cy="94" rx="11" ry="8" fill="' + ARM2 + '" ' + st + '/>' +
+      // 앞팔 + 건틀릿
+      '<g class="arm-f"><path d="M94 96 h13 l-1 30 h-11 Z" fill="' + ARM + '" ' + st + '/><rect x="90" y="122" width="22" height="20" rx="4" fill="' + ARM2 + '" ' + st + '/>' +
+        '<rect x="93" y="127" width="16" height="4" fill="' + h.acc + '" class="visor"/><rect x="93" y="134" width="16" height="3" fill="' + h.acc + '" opacity=".6"/></g>' +
+      '<ellipse cx="100" cy="94" rx="13" ry="9" fill="' + ARM2 + '" ' + st + '/><path d="M90 92 h20" stroke="' + h.acc + '" stroke-width="2.5"/>' +
+      '</g></svg>';
+  }
+
+  // ---------- 데모 ----------
+  var keys = Object.keys(HEROES), pick = ["🦊", "🐻"], hp = [100, 100], streak = [0, 0], busy = false;
+  function draw() {
+    for (var p = 0; p < 2; p++) {
+      var h = HEROES[pick[p]];
+      document.getElementById("c" + p).innerHTML = heroSVG(pick[p]);
+      document.getElementById("n" + p).innerHTML = p === 0 ? h.name + ' <small>나</small>' : '<small>' + (p ? "컴퓨터" : "") + '</small> ' + h.name;
+      var segs = "";
+      for (var i = 0; i < 10; i++) segs += '<i class="' + (i < hp[p] / 10 ? "on" : "") + '"></i>';
+      document.getElementById("seg" + p).innerHTML = segs;
+      var pct = Math.round(streak[p] / 3 * 100), ring = document.getElementById("ring" + p);
+      ring.style.setProperty("--p", pct); document.getElementById("ringt" + p).textContent = pct + "%";
+      ring.classList.toggle("ready", streak[p] === 2);
+    }
+  }
+  [0, 1].forEach(function (p) {
+    var sel = document.getElementById("pick" + p);
+    keys.forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = HEROES[k].name + " (" + HEROES[k].role + ")"; sel.appendChild(o); });
+    sel.value = pick[p];
+    sel.onchange = function () { pick[p] = sel.value; draw(); };
+  });
+  function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+  function fx(cls, x, y, c, extra) {
+    var e = document.createElement("div"); e.className = cls; e.style.left = x + "px"; e.style.top = y + "px"; e.style.setProperty("--c", c);
+    if (extra) extra(e);
+    document.getElementById("arena").appendChild(e); setTimeout(function () { e.remove(); }, 1000);
+    return e;
+  }
+  function attack(a) {
+    if (busy || hp[0] <= 0 || hp[1] <= 0) return; busy = true;
+    var d = 1 - a, fa = document.getElementById("f" + a), fd = document.getElementById("f" + d), arena = document.getElementById("arena");
+    var ult = streak[a] === 2, kind = ult ? "ult" : "punch", color = a === 0 ? "#35d6ff" : "#ff4d6a";
+    var ra = fa.getBoundingClientRect(), rd = fd.getBoundingClientRect(), ar = arena.getBoundingClientRect();
+    var gap = a === 0 ? rd.left - ra.right : ra.left - rd.right;
+    fa.style.setProperty("--reach", Math.max(0, gap + 70) + "px");
+    var hx = (a === 0 ? rd.left + 45 : rd.right - 45) - ar.left, hy = rd.top - ar.top + 70;
+    var delay = 0;
+    if (ult) {   // 궁극기 배너 먼저
+      var b = document.getElementById("banner");
+      b.className = "banner " + (a === 0 ? "me" : "opp"); b.style.setProperty("--c", color); b.style.setProperty("--d", a === 0 ? 1 : -1);
+      document.getElementById("bannerB").textContent = HEROES[pick[a]].name + " — 궁극기!";
+      document.getElementById("bannerS").textContent = "3연속 정답";
+      replay(b, "go"); delay = 650;
+    }
+    setTimeout(function () {
+      replay(fa, kind);
+      setTimeout(function () {
+        replay(fd, "hurt");
+        var dmg = ult ? 20 : 10;
+        fx("ring-fx", hx, hy, color);
+        for (var i = 0; i < (ult ? 6 : 3); i++) fx("slash", hx, hy, color, function (e) { e.style.setProperty("--r", (Math.random() * 180 - 90) + "deg"); });
+        fx("dmg" + (ult ? " crit" : ""), hx, hy - 40, color, function (e) { e.innerHTML = (ult ? "<small>CRITICAL</small>" : "") + "−" + dmg; });
+        if (ult) { replay(document.getElementById("flash"), "on"); replay(arena, "shake"); }
+        hp[d] = Math.max(0, hp[d] - dmg);
+        streak[a] = ult ? 0 : streak[a] + 1; streak[d] = 0;
+        draw();
+        var lost = document.querySelectorAll("#seg" + d + " i:not(.on)");
+        for (var k = 0; k < dmg / 10 && lost[k]; k++) replay(lost[lost.length - 1 - k] || lost[k], "lost");
+        if (hp[d] <= 0) setTimeout(function () {
+          fd.classList.add("down"); fa.classList.add("win");
+          document.getElementById("koText").textContent = a === 0 ? "VICTORY · 승리" : "DEFEAT · 패배";
+          document.getElementById("ko").classList.add("on");
+        }, 500);
+      }, ult ? 420 : 230);
+      setTimeout(function () { fa.classList.remove(kind); fd.classList.remove("hurt"); busy = false; }, ult ? 950 : 650);
+    }, delay);
+  }
+  function reset() {
+    hp = [100, 100]; streak = [0, 0]; busy = false;
+    ["f0", "f1"].forEach(function (id, i) { document.getElementById(id).className = "fighter " + (i ? "opp" : "me"); });
+    document.getElementById("ko").classList.remove("on"); draw();
+  }
+  // 영웅 선택 카드
+  var sel = document.getElementById("select");
+  keys.forEach(function (k, i) {
+    var h = HEROES[k], c = document.createElement("div");
+    c.className = "card" + (i === 2 ? " sel" : ""); c.style.setProperty("--acc", h.acc);
+    c.innerHTML = heroSVG(k, "30 0 110 150") + "<b>" + h.name + "</b><small>" + h.role + "</small>";
+    c.onclick = function () { Array.prototype.forEach.call(sel.children, function (x) { x.classList.remove("sel"); }); c.classList.add("sel"); };
+    sel.appendChild(c);
+  });
+  draw();
+</script>
+</body>
+</html>

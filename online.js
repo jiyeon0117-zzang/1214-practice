@@ -231,7 +231,7 @@ var OnlineUI = {
   menu: function () {
     var self = this;
     this.dropKeys();
-    this.box('<h2>친구와 대결</h2><div class="r-faces">' + App.animal + '</div>' +
+    this.box('<h2>친구와 대결</h2><p class="sub">내 영웅: <b>' + heroName(App.animal) + '</b></p>' +
       '<button class="big-btn" id="btn-make">🏠 방 만들기</button>' +
       '<button class="big-btn" id="btn-join">🚪 방 들어가기</button>' +
       '<p class="note" id="room-note"></p><button class="link-btn" id="btn-room-home">← 처음으로</button>');
@@ -378,6 +378,7 @@ var OnlineUI = {
     byId("btn-again").disabled = true;
     if (Screens.is("result")) { byId("r-note").textContent = text; return; }   // 이미 나온 승패는 그대로 둠
     byId("r-title").textContent = "🔌 " + text;
+    byId("r-title").className = "";
     byId("r-faces").textContent = "";
     byId("r-stats").innerHTML = "";
     byId("r-note").textContent = "승패 없이 끝났어요.";
