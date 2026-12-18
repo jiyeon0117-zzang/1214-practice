@@ -1,0 +1,9 @@
+# Vercel only: files the game does not need
+*.md
+*.gs
+mockups
+tests.html
+tests.js
+.superpowers
+문제목록.html
+.env*
